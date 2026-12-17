@@ -1,4 +1,5 @@
 """Cadastros: pessoas, contas, cartões e categorias (com subcategorias)."""
+from app.db import engine
 from tests.conftest import account, balance, card, cat, items, ok, tx
 
 
@@ -65,4 +66,4 @@ def test_validation_message_in_portuguese(client):
     r = client.post("/api/transactions", json={"kind": "despesa"})
     assert r.status_code == 422 and r.json()["detail"] == "Confira conta, valor"
     assert client.get("/api/transactions/999").json()["detail"] == "Lançamento não encontrado"
-    assert client.get("/api/status").json()["database"] == "sqlite"
+    assert client.get("/api/status").json()["database"] == engine.dialect.name

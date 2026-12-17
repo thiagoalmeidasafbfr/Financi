@@ -1,5 +1,6 @@
 """Migração do banco da versão anterior para o livro-caixa único: os saldos não podem mudar."""
 import json
+import os
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -14,8 +15,15 @@ from tests.conftest import TMP
 
 @pytest.fixture()
 def old_db():
-    url = f"sqlite:///{TMP}/legacy-{datetime.now().timestamp()}.db"
+    # com TEST_DATABASE_URL (PostgreSQL), o ensaio roda no mesmo tipo de banco da produção
+    url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{TMP}/legacy-{datetime.now().timestamp()}.db"
     engine = create_engine(url)
+    if engine.dialect.name != "sqlite":
+        from app.db import engine as app_engine
+        app_engine.dispose()
+        md = MetaData()
+        md.reflect(engine)
+        md.drop_all(engine)
     L.metadata.create_all(engine)
     with engine.begin() as c:
         ins = lambda table, **kw: c.execute(table.insert().values(**kw)).inserted_primary_key[0]  # noqa: E731
