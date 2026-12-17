@@ -2,7 +2,8 @@
 // o mês contra os anteriores, contas e cartões e o que vence.
 import { html, useState } from "../vendor/preact-htm.js";
 import * as f from "../lib/format.js";
-import { useData, useStore, withPerson } from "../lib/store.js";
+import { api } from "../lib/api.js";
+import { changed, useData, useStore, withPerson } from "../lib/store.js";
 import { Bars } from "../ui/charts.js";
 import { BudgetAlert, Delta, Empty, ErrorBox, Icon, Item, KIND_ICON, Loading, Money, Progress, Ring } from "../ui/components.js";
 import { TxRow } from "../ui/txlist.js";
@@ -10,6 +11,28 @@ import { openAccountForm } from "./accounts.js";
 import { openEntry } from "./entry.js";
 import { InsightCard } from "./insights.js";
 import { openGoalForm } from "./planning.js";
+
+/** Primeiros passos: o que falta para o app trabalhar por você. Some quando tudo está feito (ou ao ocultar). */
+const STEPS = [
+  ["conta", "Cadastre sua conta ou cartão", () => openAccountForm(), "wallet"],
+  ["lancamento", "Lance ou importe seus gastos", () => openEntry(), "plus"],
+  ["orcamento", "Defina um limite para uma categoria", () => { location.hash = "#/planejamento/orcamento"; }, "target"],
+  ["meta", "Crie uma meta para guardar dinheiro", () => openGoalForm(), "flag"],
+];
+function FirstSteps({ profile }) {
+  if (!profile || profile.ocultar_primeiros_passos) return null;
+  const done = STEPS.filter(([k]) => profile.passos[k]).length;
+  if (done === STEPS.length) return null;
+  const hide = async () => { await api.put("/api/profile", { ocultar_primeiros_passos: true }); changed(); };
+  return html`<div class="card first-steps">
+    <div class="card-head"><div><h3>Primeiros passos</h3><span class="small muted">${done} de ${STEPS.length} feitos</span></div>
+      <button class="link" onClick=${hide}>Ocultar</button></div>
+    <${Progress} value=${done} max=${STEPS.length} tone="pos" />
+    <div class="steps" style="margin-top:8px">${STEPS.map(([k, label, run]) => (profile.passos[k]
+      ? html`<div class="step done" key=${k}><span class="tick"><${Icon} name="check" /></span><span class="label">${label}</span></div>`
+      : html`<button class="step" key=${k} onClick=${run}><span class="tick"></span><span class="label">${label}</span><${Icon} name="right" /></button>`))}</div>
+  </div>`;
+}
 
 /** Os dois insights mais fortes do mês, em frases simples (o resto fica em Relatórios > Visão geral). */
 function HomeInsights({ person }) {
@@ -28,7 +51,7 @@ const readLocal = (k, fallback) => { try { return JSON.parse(localStorage.getIte
 const writeLocal = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* navegação privada */ } };
 
 export function Home() {
-  const { person, accounts } = useStore();
+  const { person, accounts, profile } = useStore();
   const { data: d, error } = useData(withPerson("/api/dashboard", person));
   const { data: goals } = useData("/api/goals");
   if (error && !d) return html`<${ErrorBox} error=${error} />`;
@@ -49,9 +72,10 @@ export function Home() {
           <button onClick=${() => openGoalForm()}><span class="circle"><${Icon} name="flag" /></span>Meta</button>
           <a href="#/contas"><span class="circle"><${Icon} name="wallet" /></span>Contas</a>
         </div>
-        <${NextStep} d=${d} goals=${goals} overdueInvoices=${overdueInvoices} />
+        <${NextStep} d=${d} goals=${goals} overdueInvoices=${overdueInvoices} profile=${profile} />
       </div>
     </div>
+    <${FirstSteps} profile=${profile} />
     <${Notices} d=${d} overdueInvoices=${overdueInvoices} />
     <${HomeInsights} person=${person} />
 
@@ -171,11 +195,13 @@ function Notices({ d, overdueInvoices }) {
 }
 
 /** Um próximo passo de verdade, tirado dos dados: o que mais vale a pena fazer agora. */
-function NextStep({ d, goals, overdueInvoices }) {
+function NextStep({ d, goals, overdueInvoices, profile }) {
   const step = (() => {
+    const setup = profile && !profile.ocultar_primeiros_passos ? STEPS.find(([k]) => !profile.passos[k]) : null;
     if (d.atrasados) return { label: f.plural(d.atrasados, "lançamento atrasado para acertar", "lançamentos atrasados para acertar"), href: "#/lancamentos?status=atrasado", icon: "clock" };
     if (overdueInvoices.length) return { label: "Pagar a fatura vencida", href: `#/contas/cartoes/${overdueInvoices[0].account_id}?fatura=${overdueInvoices[0].invoice_id}`, icon: "card" };
     if (d.revisar) return { label: "Revisar as categorias dos importados", href: "#/lancamentos?review=1", icon: "tag" };
+    if (setup) return { label: setup[1], run: setup[2], icon: setup[3] }; // o mesmo dos primeiros passos
     if (!d.orcamento?.limit) return { label: "Definir quanto gastar por categoria", href: "#/planejamento/orcamento", icon: "target" };
     const next = d.proximos[0];
     if (next) return { label: `${next.kind === "receita" ? "Receber" : "Pagar"} ${next.description} ${f.relative(next.date)}`, href: "#/lancamentos?status=pendente", icon: "calendar" };

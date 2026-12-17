@@ -59,7 +59,7 @@ def _prev_name(period: str, start: date, partial: bool) -> str:
     return f"até a mesma data de {prev}" if partial else f"em {prev}"
 
 
-def _money(v: Decimal) -> str:
+def brl(v: Decimal) -> str:
     q = f"{abs(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return f"R$ {q}"
 
@@ -208,42 +208,42 @@ def _insights(period, start, end, current, partial, rec, desp, categories, compa
         is_top = bool(categories) and categories[0]["category_id"] == r["category_id"]
         out.append({"kind": "subiu", "tone": "warn", "category_id": r["category_id"],
                     "title": f"{r['name']} subiu {pct}% {when}",
-                    "text": f"{_money(r['total'])}{' até hoje' if partial else ''}, {_money(delta)} a mais que {before}."
+                    "text": f"{brl(r['total'])}{' até hoje' if partial else ''}, {brl(delta)} a mais que {before}."
                             + (f" A maior parte veio de {child}." if child else "")
                             + (f" É a maior categoria: {_share(categories[0]['pct'])} dos gastos." if is_top else "")})
     if desp > 0 and categories and not (up and up[1]["category_id"] == categories[0]["category_id"]):
         top = categories[0]
         out.append({"kind": "maior", "tone": "accent", "category_id": top["category_id"],
                     "title": f"{top['name']} foi a maior categoria {when}",
-                    "text": f"{_money(top['total'])}, {_share(top['pct'])} de tudo o que você gastou."})
+                    "text": f"{brl(top['total'])}, {_share(top['pct'])} de tudo o que você gastou."})
     down = max((c for c in changes if c[0] < 0), key=lambda c: -c[0], default=None)
     if down:
         delta, r = down
         pct = round(-delta / r["previous"] * 100)
         out.append({"kind": "caiu", "tone": "pos", "category_id": r["category_id"],
                     "title": f"{r['name']} caiu {pct}% {when}",
-                    "text": f"{_money(-delta)} a menos que {before}. Bom sinal."})
+                    "text": f"{brl(-delta)} a menos que {before}. Bom sinal."})
     if rec > 0 and period != "semana":  # renda costuma cair uma vez por mês: na semana a taxa engana
         rate = (rec - desp) / rec
         if rate >= 0:
             out.append({"kind": "poupanca", "tone": "pos", "title": f"Sobrou {round(rate * 100)}% do que entrou",
-                        "text": f"{_money(rec - desp)} de {_money(rec)}."
+                        "text": f"{brl(rec - desp)} de {brl(rec)}."
                                 + (" Uma boa referência é guardar pelo menos 10% a 20%." if rate < Decimal("0.1") else "")})
         else:
             out.append({"kind": "poupanca", "tone": "warn", "title": "Saiu mais do que entrou",
-                        "text": f"{_money(desp - rec)} além das receitas {when}."})
+                        "text": f"{brl(desp - rec)} além das receitas {when}."})
     if positive > 0 and period != "ano" and weekend / positive >= Decimal("0.45") and positive >= 200:
         out.append({"kind": "fim_de_semana", "tone": "accent",
                     "title": f"{round(weekend / positive * 100)}% dos gastos foram no fim de semana",
-                    "text": f"{_money(weekend)} em sábados e domingos. Combinar um valor para o fim de semana ajuda."})
+                    "text": f"{brl(weekend)} em sábados e domingos. Combinar um valor para o fim de semana ajuda."})
     if recurring_month > 0 and period == "mes" and current and rec > 0:
         out.append({"kind": "recorrentes", "tone": "accent",
                     "title": f"Contas fixas levam {round(recurring_month / rec * 100)}% da renda",
-                    "text": f"{_money(recurring_month)} por mês em recorrências. Revise as que não usa mais."})
+                    "text": f"{brl(recurring_month)} por mês em recorrências. Revise as que não usa mais."})
     if largest:
         t = largest[0]
         out.append({"kind": "maior_gasto", "tone": "", "title": f"O maior gasto foi {t['description']}",
-                    "text": f"{_money(t['amount'])} em {t['date'].day:02d}/{t['date'].month:02d}, em {t['category']}."})
+                    "text": f"{brl(t['amount'])} em {t['date'].day:02d}/{t['date'].month:02d}, em {t['category']}."})
     if not out and not compare and rec == 0 and desp == 0:
         out.append({"kind": "vazio", "tone": "", "title": "Ainda sem movimento neste período",
                     "text": "Lance ou importe seus gastos: os insights aparecem aqui."})

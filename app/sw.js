@@ -4,7 +4,7 @@
 const CACHE = "financi-shell-v4";
 const CODE = ["/", "/static/app.js", "/static/fonts/fonts.css", "/static/styles/tokens.css", "/static/styles/app.css", "/static/vendor/preact-htm.js",
   "/static/lib/api.js", "/static/lib/auth.js", "/static/lib/format.js", "/static/lib/router.js", "/static/lib/store.js",
-  "/static/ui/components.js", "/static/ui/charts.js", "/static/ui/txlist.js",
+  "/static/ui/components.js", "/static/ui/bell.js", "/static/ui/charts.js", "/static/ui/txlist.js",
   "/static/pages/accounts.js", "/static/pages/cards.js", "/static/pages/entry.js", "/static/pages/home.js", "/static/pages/insights.js", "/static/pages/loans.js",
   "/static/pages/login.js", "/static/pages/monthgrid.js", "/static/pages/planning.js", "/static/pages/reports.js", "/static/pages/settings.js", "/static/pages/transactions.js"];
 const FONTS = ["khand-500", "khand-600", "khand-700", "hind-400", "hind-500", "hind-600"]

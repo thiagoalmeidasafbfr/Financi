@@ -50,7 +50,8 @@ def wipe(db: Session, confirmation: str) -> dict[str, int]:
     db.execute(update(Category).values(parent_id=None))
     for model in TABLES:
         db.execute(delete(model))
-    db.execute(delete(Meta).where(Meta.key == "migracao_v2"))  # o relatório da atualização não vale mais
+    # o relatório da atualização não vale mais; o perfil (nome e avisos) também sai
+    db.execute(delete(Meta).where(Meta.key.in_(["migracao_v2", "perfil"])))
     db.flush()
     seed(db)
     series.reset_refresh()

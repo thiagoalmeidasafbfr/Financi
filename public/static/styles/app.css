@@ -40,7 +40,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   max-width: calc(var(--content-max) + 2 * var(--space-8)); margin: 0 auto;
 }
 .topbar .heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.topbar .heading .date { font-size: var(--text-sm); color: var(--muted); }
+.topbar .heading .date { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .heading h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .heading .sub { font-size: var(--text-sm); color: var(--muted); }
 .topbar .back { margin: 2px 0 0 -6px; }
@@ -509,3 +509,26 @@ table.sheet-grid { border-collapse: separate; border-spacing: 0; width: max-cont
 .tile .tile-sub { font-size: var(--text-xs); opacity: .78; }
 a.catbar { color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
 a.catbar:hover { background: linear-gradient(var(--card-2), var(--card-2)) no-repeat center / calc(100% + 16px) 100%; }
+
+/* ---- sino de avisos ---- */
+.bell { position: relative; }
+.bell-dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--orange-400); box-shadow: 0 0 0 2px var(--card); }
+.bell-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.bell-item { color: var(--text); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--card); }
+.bell-item .ic { background: var(--accent-soft); color: var(--accent); }
+.bell-item.warn .ic { background: var(--warn-soft); color: var(--warn); }
+.bell-item.neg .ic { background: var(--neg-soft); color: var(--neg); }
+.bell-item.pos .ic { background: var(--pos-soft); color: var(--pos); }
+.bell-item .ic svg.i { width: 18px; height: 18px; }
+
+/* ---- primeiros passos ---- */
+.steps { display: flex; flex-direction: column; }
+.step { display: flex; align-items: center; gap: var(--space-3); padding: 10px 0; border: 0; background: none; width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; }
+.step .tick { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; flex: none; }
+.step .tick svg.i { width: 14px; height: 14px; stroke-width: 3; }
+.step.done { cursor: default; color: var(--muted); }
+.step.done .tick { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
+.step.done .label { text-decoration: line-through; }
+.step .label { flex: 1; min-width: 0; font-weight: 500; }
+.step:not(.done):hover .label { color: var(--accent); }

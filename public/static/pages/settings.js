@@ -1,4 +1,4 @@
-// Ajustes: aparência, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha) e relatório da migração.
+// Ajustes: aparência, perfil e avisos, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha) e relatório da migração.
 import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import { BIO_NAME, bioSupported, disableFaceId, enableFaceId, faceIdKey, forgetDevice, hasFaceId, logout } from "../lib/auth.js";
@@ -20,7 +20,7 @@ export function applyTheme(t) {
 }
 
 export function Settings() {
-  const { status, people, categories } = useStore();
+  const { status, people, categories, profile } = useStore();
   const [theme, setTheme] = useState(currentTheme());
   const { data: report } = useData("/api/migration-report");
   const migrated = report && (report.lancamentos_antes || report.saldos?.length);
@@ -29,6 +29,7 @@ export function Settings() {
       <${Seg} value=${theme} onChange=${(t) => { applyTheme(t); setTheme(t); }} options=${[["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]]} />
       <p class="xs muted" style="margin-top:8px">No celular, use “Adicionar à Tela de Início” no navegador para abrir o Financi como app.</p></div>
     <div class="card"><div class="list">
+      <${Item} href="#/ajustes/perfil" icon="bell" title="Perfil e avisos" desc=${profileDesc(profile)} />
       <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX ou CSV do banco e do cartão, planilha de planejamento, histórico e desfazer" />
       <${Item} href="#/ajustes/categorias" icon="tag" title="Categorias" desc=${`${categories.length} principais, com subcategorias`} />
       <${Item} href="#/ajustes/regras" icon="sparkle" title="Regras de categorização" desc="Como os lançamentos importados recebem categoria" />
@@ -43,6 +44,41 @@ export function Settings() {
       <span>Categorização por IA: ${status?.ai ? html`<b class="pos">ligada</b>` : "desligada (defina ANTHROPIC_API_KEY no servidor para ligar)"}.</span>
       <span>Banco de dados: ${status?.database === "postgresql" ? "PostgreSQL" : status?.database || "—"}.</span>
     </div>
+  </div>`;
+}
+
+// ------------------------------------------------------------ perfil e avisos
+const profileDesc = (p) => {
+  if (!p) return "Seu nome e quais avisos aparecem no sino";
+  const off = Object.values(p.avisos).filter((v) => !v).length;
+  return `${p.name ? `${p.name} · ` : ""}${off ? `${off} aviso${off > 1 ? "s" : ""} desligado${off > 1 ? "s" : ""}` : "todos os avisos ligados"}`;
+};
+
+/** Como chamar você (no "Olá") e quais avisos aparecem no sino. Vale em todos os aparelhos. */
+export function Profile() {
+  const { profile } = useStore();
+  const [name, setName] = useState(profile?.name || "");
+  if (!profile) return html`<${Loading} />`;
+  const save = async (patch, msg) => {
+    await api.put("/api/profile", patch);
+    if (msg) toast(msg);
+    changed();
+  };
+  return html`<div class="stack" style="max-width:760px">
+    <form class="card form" onSubmit=${(e) => { e.preventDefault(); save({ name }, "Nome salvo"); }}>
+      <div class="card-head"><h3>Como quer ser chamado</h3></div>
+      <${Field} label="Nome" hint="Aparece no Início: “Olá, …”. Deixe em branco para não usar.">
+        <input class="input" value=${name} maxlength="40" onInput=${(e) => setName(e.target.value)} autocomplete="given-name" /><//>
+      <div><button class="btn primary">Salvar nome</button></div>
+    </form>
+    <div class="card">
+      <div class="card-head"><div><h3>Avisos no sino</h3><span class="small muted">Lembretes calmos, calculados dos seus dados. Desligue os que não quer ver.</span></div></div>
+      <div class="stack-sm">${Object.entries(profile.avisos_nomes).map(([k, label]) => html`<${Switch} key=${k} label=${label}
+        checked=${profile.avisos[k]} onChange=${(v) => save({ avisos: { [k]: v } })} />`)}</div>
+    </div>
+    ${profile.ocultar_primeiros_passos ? html`<div class="card"><div class="list">
+      <${Item} icon="check" title="Mostrar os primeiros passos de novo" desc="A lista de começo no Início"
+        onClick=${() => save({ ocultar_primeiros_passos: false }, "Primeiros passos de volta no Início")} /></div></div>` : null}
   </div>`;
 }
 

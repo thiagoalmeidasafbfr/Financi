@@ -13,8 +13,9 @@ import { Lock } from "./pages/login.js";
 import { MonthGrid } from "./pages/monthgrid.js";
 import { Budget, Commitments, Goals } from "./pages/planning.js";
 import { Reports } from "./pages/reports.js";
-import { Access, Categories, Imports, Migration, People, Reset, Rules, Settings } from "./pages/settings.js";
+import { Access, Categories, Imports, Migration, People, Profile, Reset, Rules, Settings } from "./pages/settings.js";
 import { Transactions } from "./pages/transactions.js";
+import { Bell } from "./ui/bell.js";
 import { Icon, Loading, PersonSelect, SheetHost, ToastHost } from "./ui/components.js";
 
 // menu lateral (computador) e barra inferior (celular: quatro destinos e o + no meio)
@@ -54,6 +55,7 @@ function screen(route, accounts) {
       if (sub === "acesso") return ["Acesso", html`<${Access} />`, "#/ajustes"];
       if (sub === "migracao") return ["Atualização dos dados", html`<${Migration} />`, "#/ajustes"];
       if (sub === "apagar") return ["Apagar dados", html`<${Reset} />`, "#/ajustes"];
+      if (sub === "perfil") return ["Perfil e avisos", html`<${Profile} />`, "#/ajustes"];
       return ["Ajustes", html`<${Settings} />`];
     default: return ["Início", html`<${Home} />`];
   }
@@ -68,15 +70,16 @@ function Banner() {
   return warn.map((w) => html`<div class="banner">${w}</div>`);
 }
 
-/** "Olá, Ana" quando há uma pessoa escolhida (ou só uma cadastrada). */
-function greeting(people, person) {
+/** "Olá, Ana": o nome do perfil, ou a pessoa escolhida no filtro (ou a única cadastrada). */
+function greeting(people, person, profile) {
   const p = people.find((x) => String(x.id) === person) || (people.length === 1 ? people[0] : null);
-  return p ? `Olá, ${p.name.split(" ")[0]}` : "Olá";
+  const name = person !== "all" && p ? p.name : profile?.name || p?.name;
+  return name ? `Olá, ${name.split(" ")[0]}` : "Olá";
 }
 
 function App() {
   const route = useRoute();
-  const { ready, accounts, people, person, bootError } = useStore();
+  const { ready, accounts, people, person, profile, bootError } = useStore();
   const area = route.parts[0] || "inicio";
   const [title, node, back, sub] = screen(route, accounts);
   const home = area === "inicio";
@@ -97,12 +100,13 @@ function App() {
         ${back ? html`<a class="icon-btn back" href=${back} aria-label="Voltar"><${Icon} name="left" /></a>` : null}
         <div class="heading">
           ${home ? html`<span class="date">${cap(f.longDate(f.today()))}</span>` : null}
-          <h1>${home ? greeting(people, person) : title}</h1>
+          <h1>${home ? greeting(people, person, profile) : title}</h1>
           ${sub ? html`<span class="sub">${sub}</span>` : null}
         </div>
         <div class="top-actions">
-          ${area === "ajustes" ? null : html`<${PersonSelect} />
-            <a class="icon-btn mobile-only" href="#/ajustes" aria-label="Ajustes"><${Icon} name="settings" /></a>`}
+          ${area === "ajustes" ? null : html`<${PersonSelect} />`}
+          ${ready ? html`<${Bell} />` : null}
+          ${area === "ajustes" ? null : html`<a class="icon-btn mobile-only" href="#/ajustes" aria-label="Ajustes"><${Icon} name="settings" /></a>`}
         </div>
       </header>
       <main class="content">${ready ? node : bootError ? html`<div class="empty"><b>Não foi possível abrir</b>
