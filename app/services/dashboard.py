@@ -53,8 +53,10 @@ def dashboard(db: Session, person, today: date) -> dict:
         q2, q3 = q2.where(Transaction.account_id.in_(ids)), q3.where(Transaction.account_id.in_(ids))
 
     card_list = [a for a in accs if a.is_card]
+    due = func.coalesce(Transaction.due_date, Transaction.date)
+    # os atrasados têm aviso próprio; aqui só o que vence de hoje até UPCOMING_DAYS
     pending_q = ledger.query(db, {"person": person, "status": "pendente"}, today).where(
-        func.coalesce(Transaction.due_date, Transaction.date) <= today + timedelta(days=UPCOMING_DAYS))
+        due >= today, due <= today + timedelta(days=UPCOMING_DAYS))
     if card_list:  # no cartão o que importa é a fatura (listada à parte)
         pending_q = pending_q.where(Transaction.account_id.notin_([c.id for c in card_list]))
     upcoming = list(db.scalars(pending_q.order_by(func.coalesce(Transaction.due_date, Transaction.date), Transaction.id).limit(12)))
@@ -86,7 +88,7 @@ def dashboard(db: Session, person, today: date) -> dict:
         "cartoes": [{"account_id": c["account_id"], "name": c["name"], "current": c["current"], "to_pay": c["to_pay"],
                      "limit": c["limit"], "limit_available": c["limit_available"]} for c in cards.overview(db, card_list, today)],
         "proximos": ledger.out_many(db, upcoming, today),
-        "faturas_proximas": [{**i, "card": names.get(i["account_id"])} for i in invoices_soon],
+        "faturas_proximas": [{**i, "card": names.get(i["account_id"])} for i in sorted(invoices_soon, key=lambda i: i["due_date"])],
         "atrasados": overdue, "revisar": review,
         "orcamento": budget,
     }

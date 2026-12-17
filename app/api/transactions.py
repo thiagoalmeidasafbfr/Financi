@@ -54,7 +54,8 @@ def quick(db: Session = Depends(get_session), day: date = Depends(today)):
     frequent = {k: [c.id for c in sorted((c for c in cats if c.kind == k and uses[c.id]), key=lambda c: -uses[c.id])[:8]]
                 for k in ("despesa", "receita")}
     last = db.scalar(select(Transaction.account_id).join(Account).where(
-        Transaction.import_id.is_(None), Transaction.dedupe_key.like("man-%"), Account.active.is_(True))
+        Transaction.import_id.is_(None), Transaction.dedupe_key.like("man-%"), Transaction.kind != "transferencia",
+        Account.active.is_(True))
         .order_by(Transaction.id.desc()).limit(1))
     if last is None:
         last = db.scalar(select(Account.id).where(Account.active.is_(True)).order_by(Account.kind == "cartao", Account.id).limit(1))

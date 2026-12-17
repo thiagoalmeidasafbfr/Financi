@@ -1,0 +1,103 @@
+/* Financi: tokens do visual. Claro por padrão, escuro conforme o sistema ou escolhido em Ajustes. */
+:root {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 30px;
+
+  --sidebar: 232px;
+  --bottombar: 64px;
+  --content-max: 1120px;
+  --tap: 44px;
+
+  color-scheme: light;
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --border: #e3e6eb;
+  --text: #14171f;
+  --muted: #646b78;
+  --faint: #9aa1ad;
+  --accent: #2459d6;
+  --accent-soft: #e8eefc;
+  --on-accent: #ffffff;
+  --pos: #0f8a5f;
+  --pos-soft: #e3f4ec;
+  --neg: #c8372d;
+  --neg-soft: #fbe9e7;
+  --warn: #b26a00;
+  --warn-soft: #fdf1dc;
+  --chart-a: #2459d6;   /* receitas / série principal */
+  --chart-b: #c3ccdb;   /* despesas / comparação */
+  --chart-grid: #e8ebf0;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
+  --backdrop: rgba(15, 20, 30, .4);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1016;
+    --surface: #151a22;
+    --surface-2: #1c222c;
+    --border: #262d39;
+    --text: #e8ebf0;
+    --muted: #9aa3b2;
+    --faint: #6b7483;
+    --accent: #6e9bff;
+    --accent-soft: #1b2740;
+    --on-accent: #0d1016;
+    --pos: #4cc79a;
+    --pos-soft: #13291f;
+    --neg: #ff7b70;
+    --neg-soft: #33191a;
+    --warn: #f0b252;
+    --warn-soft: #2f2412;
+    --chart-a: #6e9bff;
+    --chart-b: #3a4452;
+    --chart-grid: #222934;
+    --shadow: none;
+    --backdrop: rgba(0, 0, 0, .55);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1016;
+  --surface: #151a22;
+  --surface-2: #1c222c;
+  --border: #262d39;
+  --text: #e8ebf0;
+  --muted: #9aa3b2;
+  --faint: #6b7483;
+  --accent: #6e9bff;
+  --accent-soft: #1b2740;
+  --on-accent: #0d1016;
+  --pos: #4cc79a;
+  --pos-soft: #13291f;
+  --neg: #ff7b70;
+  --neg-soft: #33191a;
+  --warn: #f0b252;
+  --warn-soft: #2f2412;
+  --chart-a: #6e9bff;
+  --chart-b: #3a4452;
+  --chart-grid: #222934;
+  --shadow: none;
+  --backdrop: rgba(0, 0, 0, .55);
+}

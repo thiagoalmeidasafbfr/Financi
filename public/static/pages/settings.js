@@ -1,0 +1,350 @@
+// Ajustes: aparência, acesso, pessoas, categorias, regras, importação (OFX e planilha) e relatório da migração.
+import { html, useEffect, useState } from "../vendor/preact-htm.js";
+import { api, qs } from "../lib/api.js";
+import { BIO_NAME, bioSupported, disableFaceId, enableFaceId, faceIdKey, forgetDevice, hasFaceId, logout } from "../lib/auth.js";
+import * as f from "../lib/format.js";
+import { changed, getState, openSheet, toast, useData, useStore } from "../lib/store.js";
+import {
+  AccountSelect, AsyncButton, Badge, CategorySelect, Empty, ErrorBox, Field, Icon, Item, Loading, Seg, Sheet, Switch, confirm,
+} from "../ui/components.js";
+
+// ------------------------------------------------------------ tema
+const THEME_KEY = "financi-tema";
+export function currentTheme() {
+  try { const t = localStorage.getItem(THEME_KEY); return t === "light" || t === "dark" ? t : "auto"; } catch { return "auto"; }
+}
+export function applyTheme(t) {
+  try { t === "auto" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch { /* navegação privada */ }
+  if (t === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+}
+
+export function Settings() {
+  const { status, people, categories } = useStore();
+  const [theme, setTheme] = useState(currentTheme());
+  const { data: report } = useData("/api/migration-report");
+  const migrated = report && (report.lancamentos_antes || report.saldos?.length);
+  return html`<div class="stack" style="max-width:760px">
+    <div class="card"><div class="card-head"><h3>Aparência</h3></div>
+      <${Seg} value=${theme} onChange=${(t) => { applyTheme(t); setTheme(t); }} options=${[["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]]} />
+      <p class="xs muted" style="margin-top:8px">No celular, use “Adicionar à Tela de Início” no navegador para abrir o Financi como app.</p></div>
+    <div class="card"><div class="list">
+      <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX do banco e do cartão, planilha de planejamento, histórico e desfazer" />
+      <${Item} href="#/ajustes/categorias" icon="tag" title="Categorias" desc=${`${categories.length} principais, com subcategorias`} />
+      <${Item} href="#/ajustes/regras" icon="sparkle" title="Regras de categorização" desc="Como os lançamentos importados recebem categoria" />
+      <${Item} href="#/ajustes/pessoas" icon="user" title="Pessoas" desc=${people.length ? people.map((p) => p.name).join(", ") : "Titulares das contas (para filtrar por pessoa)"} />
+      ${status?.auth ? html`<${Item} href="#/ajustes/acesso" icon="face" title="Acesso" desc=${`Senha e ${BIO_NAME}`} />` : null}
+      ${migrated ? html`<${Item} href="#/ajustes/migracao" icon="check" title="Atualização dos dados" desc="O que a nova versão converteu e conferiu" />` : null}
+    </div></div>
+    <div class="card small muted stack-sm">
+      <span>Categorização por IA: ${status?.ai ? html`<b class="pos">ligada</b>` : "desligada (defina ANTHROPIC_API_KEY no servidor para ligar)"}.</span>
+      <span>Banco de dados: ${status?.database === "postgresql" ? "PostgreSQL" : status?.database || "—"}.</span>
+    </div>
+  </div>`;
+}
+
+export const Back = () => html`<a class="link row" href="#/ajustes" style="gap:4px"><${Icon} name="left" size="16" />Ajustes</a>`;
+
+// ------------------------------------------------------------ pessoas
+export function People() {
+  const { people } = useStore();
+  const [name, setName] = useState("");
+  const add = async () => {
+    if (!name.trim()) return;
+    await api.post("/api/people", { name: name.trim() });
+    setName("");
+    changed();
+  };
+  const rename = (p) => openSheet((close) => html`<${PersonForm} p=${p} close=${close} />`);
+  return html`<div class="stack" style="max-width:640px"><${Back} />
+    <div class="card"><p class="small muted" style="margin-bottom:12px">Cada conta e cartão pode ter um titular. No topo, o filtro mostra tudo, só de uma pessoa ou só as contas conjuntas.</p>
+      <div class="list">${people.map((p) => html`<${Item} key=${p.id} icon="user" title=${p.name} onClick=${() => rename(p)} />`)}</div>
+      <div class="row nowrap" style="margin-top:12px"><input class="input" placeholder="Nome" value=${name} maxlength="80" onInput=${(e) => setName(e.target.value)}
+        onKeyDown=${(e) => e.key === "Enter" && add()} aria-label="Nome da pessoa" /><${AsyncButton} cls="btn primary" onClick=${add}>Adicionar<//></div></div></div>`;
+}
+
+function PersonForm({ p, close }) {
+  const [name, setName] = useState(p.name);
+  const save = async () => { await api.put(`/api/people/${p.id}`, { name: name.trim() }); changed(); close(true); };
+  const remove = async () => {
+    if (!(await confirm({ title: `Remover ${p.name}?`, ok: "Remover", danger: true, message: "As contas dessa pessoa passam a ser conjuntas. Nada é apagado." }))) return;
+    await api.del(`/api/people/${p.id}`);
+    changed();
+    close(true);
+  };
+  return html`<${Sheet} title="Pessoa" close=${close} foot=${html`<button class="btn danger" onClick=${remove}>Remover</button><${AsyncButton} cls="btn primary" onClick=${save}>Salvar<//>`}>
+    <${Field} label="Nome"><input value=${name} maxlength="80" onInput=${(e) => setName(e.target.value)} /><//><//>`;
+}
+
+// ------------------------------------------------------------ categorias
+export function Categories() {
+  const { categories } = useStore();
+  const [kind, setKind] = useState("despesa");
+  const list = categories.filter((c) => c.kind === kind);
+  return html`<div class="stack" style="max-width:760px"><${Back} />
+    <div class="row between"><${Seg} value=${kind} onChange=${setKind} options=${[["despesa", "Despesas"], ["receita", "Receitas"]]} />
+      <button class="btn primary" onClick=${() => openCategory({ kind })}><${Icon} name="plus" />Nova categoria</button></div>
+    <div class="card"><div class="list">${list.map((c) => html`<div key=${c.id}>
+      <${Item} title=${html`${c.name}${c.active ? "" : html` <${Badge}>arquivada<//>`}`} desc=${`${f.plural(c.uses, "lançamento", "lançamentos")}${c.children.length ? ` · ${c.children.length} subcategorias` : ""}`}
+        onClick=${() => openCategory(c)} end=${html`<button class="link" onClick=${(e) => { e.stopPropagation(); openCategory({ kind, parent_id: c.id }); }}>+ sub</button>`} />
+      ${c.children.map((k) => html`<div style="padding-left:24px" key=${k.id}><${Item} title=${html`${k.name}${k.active ? "" : html` <${Badge}>arquivada<//>`}`}
+        desc=${f.plural(k.uses, "lançamento", "lançamentos")} onClick=${() => openCategory(k)} /></div>`)}
+    </div>`)}</div></div>
+    <p class="xs muted">Transferências e pagamentos de fatura não têm categoria: não contam como despesa nem receita.</p></div>`;
+}
+
+const openCategory = (c) => openSheet((close) => html`<${CategoryForm} c=${c?.id ? c : null} init=${c} close=${close} />`);
+
+function CategoryForm({ c, init, close }) {
+  const { categories } = getState();
+  const [v, setV] = useState({ name: c?.name || "", kind: c?.kind || init?.kind || "despesa", parent_id: c ? c.parent_id : init?.parent_id ?? null, active: c ? c.active : true });
+  const [moveTo, setMoveTo] = useState(null);
+  const put = (p) => setV((s) => ({ ...s, ...p }));
+  const hasKids = c && categories.find((x) => x.id === c.id)?.children.length;
+  const save = async () => {
+    if (!v.name.trim()) return toast("Dê um nome");
+    const body = { name: v.name.trim(), kind: v.kind, parent_id: v.parent_id, active: v.active };
+    if (c) await api.put(`/api/categories/${c.id}`, body);
+    else await api.post("/api/categories", body);
+    toast("Categoria salva");
+    changed();
+    close(true);
+  };
+  const remove = async () => {
+    const msg = c.uses || hasKids ? `Os lançamentos, recorrências, limites e regras ${moveTo ? "passam para a categoria escolhida" : "ficam sem categoria"}.${hasKids ? " As subcategorias também saem." : ""}` : "A categoria será excluída.";
+    if (!(await confirm({ title: `Excluir ${c.name}?`, danger: true, ok: "Excluir", message: msg }))) return;
+    await api.del(`/api/categories/${c.id}${qs({ move_to: moveTo })}`);
+    toast("Categoria excluída");
+    changed();
+    close(true);
+  };
+  const parents = categories.filter((p) => p.kind === v.kind && p.id !== c?.id);
+  return html`<${Sheet} title=${c ? "Editar categoria" : "Nova categoria"} close=${close} foot=${html`
+    ${c ? html`<button class="btn danger" onClick=${remove}>Excluir</button>` : null}<${AsyncButton} cls="btn primary" onClick=${save}>Salvar<//>`}>
+    <div class="form">
+      <${Field} label="Nome"><input value=${v.name} maxlength="80" onInput=${(e) => put({ name: e.target.value })} /><//>
+      ${!c ? html`<${Seg} full value=${v.kind} onChange=${(kind) => put({ kind, parent_id: null })} options=${[["despesa", "Despesa"], ["receita", "Receita"]]} />` : null}
+      ${!hasKids ? html`<${Field} label="Dentro de"><select value=${v.parent_id ?? ""} onChange=${(e) => put({ parent_id: e.target.value ? Number(e.target.value) : null })}>
+        <option value="">— é uma categoria principal —</option>${parents.map((p) => html`<option value=${p.id}>${p.name}</option>`)}</select><//>` : null}
+      ${c ? html`<${Switch} checked=${v.active} onChange=${(active) => put({ active })} label="Ativa" hint="Arquivada some das listas de escolha; o histórico fica" />
+        <${Field} label="Ao excluir, mover os lançamentos para"><${CategorySelect} kind=${v.kind} value=${moveTo} empty="Deixar sem categoria" onChange=${setMoveTo} /><//>` : null}
+    </div><//>`;
+}
+
+// ------------------------------------------------------------ regras
+export function Rules() {
+  const { data, error } = useData("/api/rules");
+  const [src, setSrc] = useState("minhas");
+  const [q, setQ] = useState("");
+  const apply = async () => {
+    const r = await api.post("/api/rules/apply");
+    toast(r.changed ? `${f.plural(r.changed, "lançamento recategorizado", "lançamentos recategorizados")}` : "Nada mudou");
+    changed();
+  };
+  const list = (data || []).filter((r) => (src === "padrao" ? r.source === "padrao" : r.source !== "padrao") && (!q || r.pattern.toLowerCase().includes(q.toLowerCase())));
+  return html`<div class="stack" style="max-width:860px"><${Back} />
+    <div class="card small muted">Ao importar um extrato, cada lançamento recebe a categoria da primeira regra que combina com a descrição.
+      Quando você corrige a categoria de um importado, o app cria uma regra para aquele estabelecimento. As suas têm prioridade sobre as padrão.</div>
+    <div class="toolbar"><${Seg} value=${src} onChange=${setSrc} options=${[["minhas", "Suas"], ["padrao", "Padrão"]]} />
+      <input class="input search" type="search" placeholder="Buscar" value=${q} onInput=${(e) => setQ(e.target.value)} aria-label="Buscar regra" />
+      <${AsyncButton} cls="btn" onClick=${apply}>Aplicar às não revisadas<//>
+      <button class="btn primary" onClick=${() => openRule()}><${Icon} name="plus" />Nova regra</button></div>
+    <div class="card">${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : !list.length ? html`<${Empty}>Nenhuma regra.<//>` : html`<div class="list">
+      ${list.map((r) => html`<${Item} key=${r.id} title=${r.pattern} desc=${`${r.match === "exact" ? "igual a" : "contém"} → ${r.transfer ? "Transferência" : r.category || "—"}`}
+        end=${r.hits ? html`<span class="xs muted">${f.plural(r.hits, "uso", "usos")}</span>` : null} onClick=${() => openRule(r)} />`)}</div>`}</div>
+  </div>`;
+}
+
+const openRule = (r = null) => openSheet((close) => html`<${RuleForm} r=${r} close=${close} />`);
+
+function RuleForm({ r, close }) {
+  const [v, setV] = useState({ pattern: r?.pattern || "", match: r?.match || "contains", category_id: r?.category_id ?? null, transfer: !!r?.transfer });
+  const put = (p) => setV((s) => ({ ...s, ...p }));
+  const save = async () => {
+    if (!v.pattern.trim()) return toast("Informe o texto");
+    if (!v.transfer && !v.category_id) return toast("Escolha a categoria");
+    const body = { pattern: v.pattern.trim(), match: v.match, category_id: v.transfer ? null : v.category_id, transfer: v.transfer };
+    if (r) await api.put(`/api/rules/${r.id}`, body);
+    else await api.post("/api/rules", body);
+    toast("Regra salva");
+    changed();
+    close(true);
+  };
+  const remove = async () => { await api.del(`/api/rules/${r.id}`); toast("Regra excluída"); changed(); close(true); };
+  return html`<${Sheet} title=${r ? "Editar regra" : "Nova regra"} close=${close} foot=${html`
+    ${r ? html`<button class="btn danger" onClick=${remove}>Excluir</button>` : null}<${AsyncButton} cls="btn primary" onClick=${save}>Salvar<//>`}>
+    <div class="form">
+      <${Field} label="Quando a descrição" hint="Maiúsculas e acentos não importam"><div class="row nowrap">
+        <select class="input" style="width:auto" value=${v.match} onChange=${(e) => put({ match: e.target.value })}><option value="contains">contém</option><option value="exact">é igual a</option></select>
+        <input class="input" value=${v.pattern} maxlength="120" placeholder="Ex.: UBER" onInput=${(e) => put({ pattern: e.target.value })} /></div><//>
+      <${Switch} checked=${v.transfer} onChange=${(transfer) => put({ transfer })} label="É transferência entre contas" hint="Ex.: pagamento de fatura, aplicação, resgate" />
+      ${!v.transfer ? html`<${Field} label="Categoria"><${CategorySelect} value=${v.category_id} empty="Escolha" onChange=${(category_id) => put({ category_id })} /><//>` : null}
+    </div><//>`;
+}
+
+// ------------------------------------------------------------ acesso
+export function Access() {
+  const { data: keys, error } = useData("/api/auth/passkeys");
+  const [supported, setSupported] = useState(false);
+  const [on, setOn] = useState(hasFaceId());
+  useEffect(() => { bioSupported().then(setSupported); }, []);
+  const mine = faceIdKey();
+  const enable = async () => { const m = await enableFaceId(); if (m) toast(m); setOn(hasFaceId()); changed(); };
+  const disable = async () => { await disableFaceId(); toast(`${BIO_NAME} desligado. A senha fica salva neste aparelho.`); setOn(false); changed(); };
+  const remove = async (k) => {
+    if (!(await confirm({ title: "Remover biometria", ok: "Remover", danger: true, message: `${k.label} vai precisar da senha para entrar.` }))) return;
+    await api.del(`/api/auth/passkeys/${k.id}`);
+    forgetDevice(k.id);
+    setOn(hasFaceId());
+    changed();
+  };
+  const out = async () => { if (await confirm({ title: "Sair deste aparelho?", ok: "Sair", message: "Para entrar de novo, vai precisar da senha." })) await logout(); };
+  return html`<div class="stack" style="max-width:640px"><${Back} />
+    <div class="card stack-sm">
+      ${on ? html`<p class="small muted">Este aparelho abre com ${BIO_NAME}. A senha continua valendo se a biometria falhar.</p>
+          <div><${AsyncButton} onClick=${disable}>Desligar ${BIO_NAME} neste aparelho<//></div>`
+        : supported ? html`<p class="small muted">A senha fica salva neste aparelho. Para mais privacidade, ligue o ${BIO_NAME}: o app passa a pedir a biometria a cada abertura.</p>
+          <div><${AsyncButton} cls="btn primary" onClick=${enable}>Abrir com ${BIO_NAME}<//></div>`
+        : html`<p class="small muted">A senha fica salva neste aparelho. Este navegador não oferece biometria; no iPhone, use o app instalado pelo Safari.</p>`}
+    </div>
+    ${error && !keys ? null : keys?.length ? html`<div class="card"><div class="card-head"><h3>Aparelhos com biometria</h3></div><div class="list">
+      ${keys.map((k) => html`<${Item} key=${k.id} icon="face" title=${`${k.label}${String(k.id) === mine ? " · este aparelho" : ""}`}
+        desc=${`ligado em ${f.dmy(k.created_at.slice(0, 10))}${k.last_used_at ? ` · último uso ${f.dmy(k.last_used_at.slice(0, 10))}` : ""}`}
+        end=${html`<button class="btn sm ghost" onClick=${() => remove(k)}>Remover</button>`} />`)}</div></div>` : null}
+    <div><button class="btn" onClick=${out}>Sair deste aparelho</button></div>
+  </div>`;
+}
+
+// ------------------------------------------------------------ importação
+export function Imports() {
+  const { people } = useStore();
+  const { data: history } = useData("/api/imports");
+  const [accountId, setAccountId] = useState(null);
+  const [owner, setOwner] = useState(null);
+  const [results, setResults] = useState([]);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const upload = async (files) => {
+    setBusy(true);
+    const out = [];
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (accountId) fd.append("account_id", accountId);
+      if (owner) fd.append("owner_id", owner);
+      try { out.push({ file: file.name, ...(await api.post("/api/imports/ofx", fd, { quiet: true })) }); }
+      catch (e) { out.push({ file: file.name, error: e.message }); }
+    }
+    setResults(out);
+    setBusy(false);
+    changed();
+  };
+  const undo = async (b) => {
+    if (!(await confirm({ title: "Desfazer importação", ok: "Desfazer", danger: true,
+      message: `Os ${b.new} lançamentos criados por ${b.filename} saem; os que foram conciliados voltam a ser como eram.` }))) return;
+    const r = await api.del(`/api/imports/${b.id}`);
+    toast(`Importação desfeita (${f.plural(r.removed, "lançamento removido", "lançamentos removidos")})`);
+    changed();
+  };
+  return html`<div class="stack" style="max-width:860px"><${Back} />
+    <div class="card stack">
+      <div class="card-head" style="margin:0"><h3>Extrato ou fatura (OFX)</h3></div>
+      <label class=${`dropzone ${over ? "over" : ""}`} onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
+        onDrop=${(e) => { e.preventDefault(); setOver(false); upload([...e.dataTransfer.files]); }}>
+        <input type="file" accept=".ofx,.OFX,application/x-ofx" multiple onChange=${(e) => { upload([...e.target.files]); e.target.value = ""; }} />
+        <${Icon} name="upload" size="28" /><b>${busy ? "Importando…" : "Escolher arquivos OFX"}</b><span class="small">ou arraste aqui · extrato da conta e fatura do cartão, vários de uma vez</span>
+      </label>
+      <div class="grid cols-2">
+        <${Field} label="Conta" hint="Reconhecida pelo número que vem no arquivo; na primeira vez é criada"><${AccountSelect} value=${accountId} empty="Reconhecer pelo arquivo" onChange=${setAccountId} /><//>
+        ${people.length ? html`<${Field} label="Titular, se a conta for nova"><select value=${owner ?? ""} onChange=${(e) => setOwner(e.target.value || null)}>
+          <option value="">Conjunta</option>${people.map((p) => html`<option value=${p.id}>${p.name}</option>`)}</select><//>` : null}
+      </div>
+      <p class="xs muted">Lançamentos que já existem são reconhecidos (não duplicam) e os que você lançou à mão são conciliados com os do banco.
+        Pode reenviar períodos que se sobrepõem.</p>
+    </div>
+    ${results.map((r) => html`<${ImportResult} r=${r} />`)}
+    <${SheetImport} />
+    <div class="card"><div class="card-head"><h3>Histórico</h3></div>
+      ${!history ? html`<${Loading} />` : !history.length ? html`<p class="small muted">Nenhuma importação ainda.</p>` : html`<div class="list">
+        ${history.map((b) => html`<div class="item" key=${b.id}>
+          <span class="dot"><${Icon} name=${b.kind === "planilha" ? "list" : "upload"} /></span>
+          <span class="main"><span class="title">${b.filename || "Arquivo"}</span>
+            <span class="desc">${[b.account, b.period_start ? `${f.dm(b.period_start)} a ${f.dmy(b.period_end)}` : null, `${b.new} novos`, b.duplicates ? `${b.duplicates} repetidos` : null].filter(Boolean).join(" · ")}</span></span>
+          <a class="btn sm ghost" href=${`#/lancamentos?period=tudo&import_id=${b.id}`}>Ver</a>
+          <${AsyncButton} cls="btn sm ghost danger" onClick=${() => undo(b)}>Desfazer<//>
+        </div>`)}</div>`}</div>
+  </div>`;
+}
+
+function ImportResult({ r }) {
+  if (r.error) return html`<div class="alert neg"><${Icon} name="alert" /><span class="grow"><b>${r.file}</b>: ${r.error}</span></div>`;
+  return html`<div class="card stack-sm">
+    <div class="row between"><b>${r.account.name}${r.account.created ? html` <${Badge} tone="accent">conta nova<//>` : null}</b>
+      <span class="small muted">${f.dmy(r.period[0])} a ${f.dmy(r.period[1])}</span></div>
+    <div class="small">${f.plural(r.new, "lançamento novo", "lançamentos novos")}${r.matched ? ` · ${r.matched} conciliados com os lançados à mão` : ""}${r.duplicates ? ` · ${r.duplicates} já importados` : ""}${r.transfers ? ` · ${f.plural(r.transfers, "transferência ligada", "transferências ligadas")}` : ""}</div>
+    <div class="small muted">Categorizados: ${r.by_rule} por regra${r.ai_enabled ? `, ${r.by_ai} pela IA` : ""} · ${r.uncategorized} sem categoria</div>
+    ${r.opening_adjusted ? html`<div class="small muted">Saldo inicial ajustado para bater com o saldo do banco (${f.money(r.balance)}).</div>` : null}
+    ${r.check_card_days ? html`<div class="alert"><${Icon} name="card" /><span class="grow small">Cartão novo: confira o dia de fechamento e de vencimento.</span>
+      <a class="btn sm" href=${`#/contas/cartoes/${r.account.id}`}>Conferir</a></div>` : null}
+    <div class="row">${r.uncategorized || r.by_rule || r.by_ai ? html`<a class="btn sm" href=${`#/lancamentos?review=1&import_id=${r.import_id}`}>Revisar categorias</a>` : null}
+      <a class="btn sm ghost" href=${`#/lancamentos?period=tudo&import_id=${r.import_id}`}>Ver lançamentos</a></div>
+  </div>`;
+}
+
+function SheetImport() {
+  const [mode, setMode] = useState("adicionar");
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const send = async (file) => {
+    if (!file) return;
+    if (mode === "substituir" && !(await confirm({ title: "Substituir", danger: true, ok: "Substituir",
+      message: "O que veio de importações anteriores da planilha (recorrências, lançamentos, empréstimos e orçamento) é trocado pelo conteúdo deste arquivo." }))) return;
+    setBusy(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("mode", mode);
+    try { setResult(await api.post("/api/imports/sheet", fd)); changed(); } catch { setResult(null); }
+    setBusy(false);
+  };
+  return html`<div class="card stack">
+    <div class="card-head" style="margin:0"><h3>Planilha de planejamento (.xlsx)</h3><a class="btn sm" href="/api/imports/template" download><${Icon} name="download" />Baixar modelo</a></div>
+    <p class="small muted">Traga recorrências (salário, aluguel…), lançamentos e compras parceladas, empréstimos e orçamento de uma vez:
+      baixe o modelo, preencha no Excel ou Google Planilhas e envie aqui.</p>
+    <${Seg} value=${mode} onChange=${setMode} options=${[["adicionar", "Adicionar"], ["substituir", "Substituir a anterior"]]} />
+    <label class="dropzone"><input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange=${(e) => { send(e.target.files[0]); e.target.value = ""; }} />
+      <b>${busy ? "Importando…" : "Enviar planilha"}</b></label>
+    ${result ? html`<div class="stack-sm small">
+      <b>Importado: ${[["recorrentes", "recorrências"], ["lancamentos", "lançamentos"], ["emprestimos", "empréstimos"], ["orcamento", "limites de orçamento"]]
+        .filter(([k]) => result[k]).map(([k, l]) => `${result[k]} ${l}`).join(", ") || "nada"}</b>
+      ${result.removidos ? html`<span class="muted">${result.removidos} itens da importação anterior removidos.</span>` : null}
+      ${result.ignorados ? html`<span class="muted">${result.ignorados} linhas ignoradas.</span>` : null}
+      ${result.categorias_criadas?.length ? html`<span class="muted">Categorias criadas: ${result.categorias_criadas.join(", ")}.</span>` : null}
+      ${result.avisos?.map((a) => html`<span class="warn">${a}</span>`)}
+    </div>` : null}
+  </div>`;
+}
+
+// ------------------------------------------------------------ relatório da migração
+export function Migration() {
+  const { data, error } = useData("/api/migration-report");
+  if (error && !data) return html`<${ErrorBox} error=${error} />`;
+  if (!data) return html`<${Loading} />`;
+  const labels = { lancamentos_criados: "Lançamentos criados", faturas: "Faturas", transferencias_ligadas: "Transferências ligadas", parcelas_futuras_cartao: "Parcelas futuras de cartão",
+    recorrencias: "Recorrências", previstos_pendentes: "Previstos pendentes", previstos_pagos_a_mao: "Previstos pagos à mão", emprestimos: "Empréstimos",
+    acoes_aplicadas: "Ações do Cockpit aplicadas", categorias_pai: "Categorias principais" };
+  return html`<div class="stack" style="max-width:760px"><${Back} />
+    <div class="card stack-sm"><h3>Atualização dos dados</h3>
+      <p class="small muted">Feita em ${f.dmy(data.executada_em)}. Nada foi apagado: as tabelas antigas ficaram guardadas no banco.</p>
+      <dl class="kv"><dt>Lançamentos antes</dt><dd>${data.lancamentos_antes}</dd><dt>Lançamentos depois</dt><dd>${data.lancamentos_depois}</dd>
+        ${Object.entries(labels).filter(([k]) => data[k]).map(([k, l]) => html`<dt>${l}</dt><dd>${data[k]}</dd>`)}</dl></div>
+    ${data.saldos?.length ? html`<div class="card"><div class="card-head"><h3>Saldo de cada conta</h3><span class="small muted">tem de ser igual</span></div>
+      <div class="table-wrap"><table class="t"><thead><tr><th>Conta</th><th>Antes</th><th>Depois</th><th></th></tr></thead><tbody>
+        ${data.saldos.map((s) => html`<tr><td>${s.conta}</td><td>${f.money(s.antes)}</td><td>${f.money(s.depois)}</td><td>${s.antes === s.depois ? html`<span class="pos">✓</span>` : html`<span class="neg">≠</span>`}</td></tr>`)}
+      </tbody></table></div></div>` : null}
+    ${data.pendente_por_mes?.length ? html`<div class="card"><div class="card-head"><h3>Pendente por mês</h3></div>
+      <div class="table-wrap"><table class="t"><thead><tr><th>Mês</th><th>Antes</th><th>Depois</th></tr></thead><tbody>
+        ${data.pendente_por_mes.map((s) => html`<tr><td>${f.monthShort(`${s.mes}-01`)}</td><td>${f.money(s.antes)}</td><td>${f.money(s.depois)}</td></tr>`)}
+      </tbody></table></div></div>` : null}
+    ${data.observacoes?.length ? html`<div class="card stack-sm">${data.observacoes.map((o) => html`<p class="small">${o}</p>`)}</div>` : null}
+  </div>`;
+}

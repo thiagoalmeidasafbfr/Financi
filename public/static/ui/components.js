@@ -1,0 +1,207 @@
+// Componentes reutilizáveis: ícones, valores, campos, seletores, listas, folhas, confirmações e avisos.
+import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
+import * as f from "../lib/format.js";
+import { categoryIndex, closeTopSheet, liquidKinds, openSheet, set, setPerson, useStore } from "../lib/store.js";
+
+// ------------------------------------------------------------ ícones (traço, 24×24)
+const PATHS = {
+  home: "M4 11 12 4l8 7v9H4z M10 20v-5h4v5",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  wallet: "M3 7a2 2 0 0 1 2-2h13v4 M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z M16 14.5h.01",
+  card: "M3 6h18v13H3z M3 10h18 M7 15h3",
+  target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+  chart: "M4 20V10 M10 20V4 M16 20v-7 M21 20H3",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  plus: "M12 5v14M5 12h14",
+  x: "M6 6l12 12M18 6 6 18",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  left: "M15 18l-6-6 6-6",
+  right: "M9 18l6-6-6-6",
+  down: "M6 9l6 6 6-6",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4",
+  transfer: "M7 7h13l-4-4 M17 17H4l4 4",
+  repeat: "M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3",
+  calendar: "M4 6h16v15H4z M4 10h16 M8 3v4 M16 3v4",
+  upload: "M12 15V4 M7 9l5-5 5 5 M5 20h14",
+  download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
+  trash: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3",
+  edit: "M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4",
+  alert: "M12 9v4 M12 17h.01 M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5 M12 8h.01",
+  in: "M12 19V5 M5 12l7-7 7 7",
+  out: "M12 5v14 M5 12l7 7 7-7",
+  bank: "M3 10h18 M5 10v8 M9.5 10v8 M14.5 10v8 M19 10v8 M3 20h18 M12 3l9 5H3z",
+  cash: "M3 6h18v12H3z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 9v.01 M18 15v.01",
+  piggy: "M5 11a7 6 0 0 1 13-2h2v4l-2 1a7 6 0 0 1-3 3v2h-3v-1.5a8 8 0 0 1-3 0V19H6v-2.5A6 6 0 0 1 5 11z M15 10h.01",
+  loan: "M12 3v18 M17 6.5C17 5 15 4 12 4s-5 1-5 3.5S9.5 11 12 11.5s5 1.5 5 4-2 3.5-5 3.5-5-1-5-3",
+  face: "M4 8V6a2 2 0 0 1 2-2h2 M16 4h2a2 2 0 0 1 2 2v2 M20 16v2a2 2 0 0 1-2 2h-2 M8 20H6a2 2 0 0 1-2-2v-2 M9 9.5v1 M15 9.5v1 M12 9.5v3.5h-1 M9.5 15.5c1.4 1.2 3.6 1.2 5 0",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  filter: "M3 5h18l-7 8v6l-4 2v-8z",
+  sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0",
+  tag: "M3 12V4h8l10 10-8 8z M7.5 8.5h.01",
+  flag: "M5 21V4 M5 4h11l-2 4 2 4H5",
+};
+export const Icon = ({ name, size }) => html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style=${size ? `width:${size}px;height:${size}px` : ""}>
+  ${(PATHS[name] || "").split(" M").map((d, i) => html`<path d=${i ? `M${d}` : d} />`)}
+</svg>`;
+
+export const KIND_ICON = { corrente: "bank", poupanca: "piggy", dinheiro: "cash", investimento: "chart", cartao: "card" };
+
+// ------------------------------------------------------------ valores
+export const Money = ({ value, cls = "" }) => html`<span class=${`money ${cls}`}>${f.money(value)}</span>`;
+/** Valor de lançamento: entrada em verde com +, saída com −. */
+export const Amount = ({ value, kind }) => {
+  const v = Number(value);
+  const cls = kind === "transferencia" ? "muted" : v > 0 ? "pos" : "";
+  return html`<span class=${`money ${cls}`}>${f.signed(v)}</span>`;
+};
+export const Badge = ({ tone = "", children }) => html`<span class=${`badge ${tone}`}>${children}</span>`;
+export const StatusBadge = ({ status }) => (status === "atrasado"
+  ? html`<${Badge} tone="neg">atrasado<//>` : status === "pendente" ? html`<${Badge} tone="warn">pendente<//>` : null);
+export const Progress = ({ value, max, tone, mark }) => {
+  const p = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  const t = tone ?? (max > 0 && value > max ? "neg" : max > 0 && value / max > 0.9 ? "warn" : "");
+  return html`<div class=${`bar ${t}`} role="progressbar" aria-valuenow=${Math.round(p)} aria-valuemin="0" aria-valuemax="100">
+    <span style=${`width:${p}%`}></span>${mark !== undefined && mark !== null ? html`<i class="mark" style=${`left:${Math.min(100, mark * 100)}%`}></i>` : null}</div>`;
+};
+export const Kpi = ({ label, value, sub, big, tone }) => html`<div class=${`kpi ${big ? "big" : ""}`}>
+  <span class="label">${label}</span><span class=${`value money ${tone || ""}`}>${typeof value === "number" ? f.money(value) : value}</span>
+  ${sub ? html`<span class="sub">${sub}</span>` : null}</div>`;
+export const Delta = ({ now, before, inverse = false }) => {
+  const d = f.delta(now, before);
+  if (d === null || !isFinite(d) || Math.abs(d) < 0.005) return html`<span class="muted small">igual</span>`;
+  const good = inverse ? d < 0 : d > 0;
+  return html`<span class=${`small ${good ? "pos" : "neg"}`}>${d > 0 ? "▲" : "▼"} ${f.pct(Math.abs(d))}</span>`;
+};
+
+// ------------------------------------------------------------ estados
+export const Loading = () => html`<div class="loading"><div class="spinner"></div></div>`;
+export const Empty = ({ icon = "info", title, children }) => html`<div class="empty"><${Icon} name=${icon} />
+  ${title ? html`<b>${title}</b>` : null}<div class="small">${children}</div></div>`;
+export const ErrorBox = ({ error }) => html`<div class="alert neg"><${Icon} name="alert" /><span class="grow">${error?.message || "Não foi possível carregar"}</span></div>`;
+
+// ------------------------------------------------------------ controles
+export const Seg = ({ value, options, onChange, full }) => html`<div class=${`seg ${full ? "full" : ""}`} role="tablist">
+  ${options.map(([v, label]) => html`<button type="button" role="tab" aria-selected=${v === value} class=${v === value ? "on" : ""}
+    onClick=${() => onChange(v)}>${label}</button>`)}</div>`;
+export const Tabs = ({ items, current }) => html`<nav class="tabs">${items.map(([href, label]) =>
+  html`<a href=${href} class=${current === href ? "on" : ""}>${label}</a>`)}</nav>`;
+export const MonthNav = ({ month, onChange }) => html`<div class="month-nav">
+  <button class="icon-btn" aria-label="Mês anterior" onClick=${() => onChange(f.addMonths(month, -1))}><${Icon} name="left" /></button>
+  <button class="label" title="Voltar ao mês atual" onClick=${() => onChange(f.monthStart(f.today()))}>${f.monthLabel(month)}</button>
+  <button class="icon-btn" aria-label="Próximo mês" onClick=${() => onChange(f.addMonths(month, 1))}><${Icon} name="right" /></button>
+</div>`;
+
+export const Field = ({ label, hint, children }) => html`<label class="field"><span>${label}</span>${children}${hint ? html`<small class="hint">${hint}</small>` : null}</label>`;
+
+/** Campo de valor em reais: aceita "1.234,56" e devolve número (ou null). */
+export function MoneyInput({ value, onInput, big, autofocus, placeholder = "0,00", ...rest }) {
+  const ref = useRef(null);
+  const [text, setText] = useState(f.moneyInput(value));
+  useEffect(() => { if (f.parseMoney(text) !== value) setText(f.moneyInput(value)); }, [value]);
+  useEffect(() => { if (autofocus) setTimeout(() => ref.current?.focus(), 80); }, []);
+  return html`<input ref=${ref} type="text" inputmode="decimal" autocomplete="off" class=${big ? "amount-input" : ""} placeholder=${placeholder}
+    value=${text} onInput=${(e) => { setText(e.target.value); onInput(f.parseMoney(e.target.value)); }} ...${rest} />`;
+}
+
+export const Switch = ({ checked, onChange, label, hint }) => html`<label class="check">
+  <input type="checkbox" class="switch" checked=${checked} onChange=${(e) => onChange(e.target.checked)} />
+  <span class="grow">${label}${hint ? html`<br /><small class="muted">${hint}</small>` : null}</span></label>`;
+
+/** Seleção de conta. which: "all" | "liquid" | "noncard" | "pay" (de onde sai um pagamento). */
+export function AccountSelect({ value, onChange, which = "all", empty, exclude }) {
+  const { accounts } = useStore();
+  const list = accounts.filter((a) => a.id !== exclude && (which === "all" || (which === "liquid" || which === "pay"
+    ? liquidKinds.has(a.kind) : which === "noncard" ? a.kind !== "cartao" : which === "card" ? a.kind === "cartao" : true)));
+  const groups = [["Contas", list.filter((a) => a.kind !== "cartao")], ["Cartões", list.filter((a) => a.kind === "cartao")]];
+  return html`<select value=${value ?? ""} onChange=${(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+    ${empty !== undefined ? html`<option value="">${empty}</option>` : null}
+    ${groups.filter(([, l]) => l.length).map(([g, l]) => html`<optgroup label=${g}>${l.map((a) => html`<option value=${a.id}>${a.name}</option>`)}</optgroup>`)}
+  </select>`;
+}
+
+/** Seleção de categoria (principal e subcategorias) do tipo pedido. */
+export function CategorySelect({ value, onChange, kind, empty = "Sem categoria", onlyTop }) {
+  const { categories } = useStore();
+  const list = categories.filter((c) => (!kind || c.kind === kind) && (c.active || c.id === value));
+  return html`<select value=${value ?? ""} onChange=${(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+    ${empty !== null ? html`<option value="">${empty}</option>` : null}
+    ${list.map((c) => (onlyTop || !c.children.length ? html`<option value=${c.id}>${c.name}</option>`
+      : html`<optgroup label=${c.name}><option value=${c.id}>${c.name} (geral)</option>
+        ${c.children.filter((k) => k.active || k.id === value).map((k) => html`<option value=${k.id}>${k.name}</option>`)}</optgroup>`))}
+  </select>`;
+}
+export const categoryLabel = (id) => (id ? categoryIndex().get(id)?.label ?? "" : "Sem categoria");
+
+export function PersonSelect({ cls = "input sm" }) {
+  const { people, person } = useStore();
+  if (!people.length) return null;
+  return html`<select class=${cls} aria-label="De quem" value=${person} onChange=${(e) => setPerson(e.target.value)}>
+    <option value="all">Todos</option>${people.map((p) => html`<option value=${String(p.id)}>${p.name}</option>`)}<option value="conjunto">Conjunto</option>
+  </select>`;
+}
+
+// ------------------------------------------------------------ listas
+export const Item = ({ icon, tone, title, desc, end, endSub, onClick, href, children }) => {
+  const inner = html`${icon ? html`<span class=${`dot ${tone || ""}`}>${typeof icon === "string" ? html`<${Icon} name=${icon} />` : icon}</span>` : null}
+    <span class="main"><span class="title">${title}</span>${desc ? html`<span class="desc">${desc}</span>` : null}</span>
+    ${end !== undefined || endSub ? html`<span class="end">${end}${endSub ? html`<span class="xs muted">${endSub}</span>` : null}</span>` : null}${children}`;
+  if (href) return html`<a class="item" href=${href}>${inner}</a>`;
+  if (onClick) return html`<button type="button" class="item" onClick=${onClick}>${inner}</button>`;
+  return html`<div class="item">${inner}</div>`;
+};
+
+// ------------------------------------------------------------ folhas, confirmações e avisos
+export function SheetHost() {
+  const { sheets } = useStore();
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") closeTopSheet(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { document.body.style.overflow = sheets.length ? "hidden" : ""; }, [sheets.length]);
+  return sheets.map((s) => html`<div key=${s.id}><div class="backdrop" onClick=${() => s.close(undefined)}></div>
+    <div class=${`sheet ${s.wide ? "wide" : ""}`} role="dialog" aria-modal="true">${s.render(s.close)}</div></div>`);
+}
+/** Cabeçalho, corpo e rodapé padrão de uma folha. */
+export const Sheet = ({ title, close, children, foot }) => html`
+  <div class="sheet-head"><h2>${title}</h2><button class="icon-btn" aria-label="Fechar" onClick=${() => close(undefined)}><${Icon} name="x" /></button></div>
+  <div class="sheet-body">${children}</div>${foot ? html`<div class="sheet-foot">${foot}</div>` : null}`;
+
+/** Pergunta de confirmação; resolve true/false. */
+export const confirm = ({ title, message, ok = "Confirmar", danger = false }) => openSheet((close) => html`<${Sheet} title=${title} close=${close}
+  foot=${html`<button class="btn" onClick=${() => close(false)}>Cancelar</button>
+    <button class=${`btn ${danger ? "danger" : "primary"}`} onClick=${() => close(true)} autofocus>${ok}</button>`}>
+  <p class="muted">${message}</p><//>`).then(Boolean);
+
+/** Pergunta o alcance de uma mudança em recorrência/parcelamento: "one" | "next" | "all" | undefined. */
+export const chooseScope = ({ action = "alterar", seriesKind }) => {
+  const what = seriesKind === "parcelado" ? "parcelas" : seriesKind === "emprestimo" ? "parcelas" : "ocorrências";
+  return openSheet((close) => html`<${Sheet} title=${action === "excluir" ? "Excluir de uma série" : "Alterar uma série"} close=${close}>
+    <p class="muted" style="margin-bottom:16px">Este lançamento faz parte de ${seriesKind === "parcelado" ? "um parcelamento" : seriesKind === "emprestimo" ? "um empréstimo" : "uma recorrência"}. O que ${action}?</p>
+    <div class="list">
+      <${Item} icon="check" title="Só este" desc="Os outros ficam como estão" onClick=${() => close("one")} />
+      <${Item} icon="right" title=${`Este e os próximos`} desc=${`As ${what} anteriores ficam como estão`} onClick=${() => close("next")} />
+      <${Item} icon="repeat" title=${`Todos`} desc=${action === "excluir" ? `Apaga todas as ${what}, inclusive as pagas` : `Pagas só mudam descrição, categoria e observação`} onClick=${() => close("all")} />
+    </div><//>`);
+};
+
+export function ToastHost() {
+  const { toast } = useStore();
+  if (!toast) return null;
+  return html`<div class="toast" role="status"><span>${toast.message}</span>
+    ${toast.action ? html`<button onClick=${() => { set({ toast: null }); toast.action.run(); }}>${toast.action.label}</button>` : null}</div>`;
+}
+
+/** Botão que fica desabilitado enquanto a ação roda (evita gravar duas vezes). */
+export function AsyncButton({ onClick, children, cls = "btn", ...rest }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (e) => {
+    if (busy) return;
+    setBusy(true);
+    try { await onClick(e); } catch { /* o aviso já apareceu */ } finally { setBusy(false); }
+  };
+  return html`<button type="button" class=${cls} disabled=${busy} onClick=${run} ...${rest}>${children}</button>`;
+}

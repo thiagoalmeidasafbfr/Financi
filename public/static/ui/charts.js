@@ -1,0 +1,118 @@
+// Gráficos em SVG próprios (sem biblioteca): barras lado a lado e linha. Tocar num ponto mostra os valores.
+import { html, useLayoutEffect, useRef, useState } from "../vendor/preact-htm.js";
+import * as f from "../lib/format.js";
+
+/** Largura real do contêiner, para o texto do SVG ficar no tamanho certo em qualquer tela. */
+function useWidth() {
+  const ref = useRef(null);
+  const [w, setW] = useState(640);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => setW(Math.max(260, Math.round(el.clientWidth || 640)));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+function scale(values, height, pad = 0.08) {
+  let lo = Math.min(0, ...values);
+  let hi = Math.max(0, ...values);
+  if (hi === lo) hi = lo + 1;
+  const span = hi - lo;
+  hi += span * pad;
+  if (lo < 0) lo -= span * pad;
+  const y = (v) => height - ((v - lo) / (hi - lo)) * height;
+  return { y, lo, hi };
+}
+const short = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e6) return `${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
+  if (a >= 1e3) return `${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+};
+function ticks(lo, hi, n = 3) {
+  const step = (hi - lo) / n;
+  return Array.from({ length: n + 1 }, (_, i) => lo + step * i);
+}
+
+/**
+ * Barras lado a lado por período.
+ * rows: [{ label, values: [a, b] }], series: [{ name, cls }]
+ */
+export function Bars({ rows, series, height = 180, onSelect, selected }) {
+  const [sel, setSel] = useState(rows.length - 1);
+  const [ref, W] = useWidth();
+  const current = selected ?? sel;
+  const H = height;
+  const left = 44;
+  const bottom = 22;
+  const plotH = H - bottom;
+  const all = rows.flatMap((r) => r.values);
+  const { y, lo, hi } = scale(all, plotH);
+  const band = (W - left) / Math.max(rows.length, 1);
+  const gap = Math.min(10, band * 0.18);
+  const bw = Math.max(4, Math.min(28, (band - gap * 2) / series.length - 2));
+  const labelEvery = Math.max(1, Math.ceil(26 / band));
+  const pick = (i) => { setSel(i); onSelect?.(i); };
+  const r = rows[current];
+  return html`<div class="stack-sm" ref=${ref}>
+    <svg class="chart" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${series.map((s) => s.name).join(" e ")}>
+      ${ticks(lo, hi).map((t) => html`<line class="grid-line" x1=${left} x2=${W} y1=${y(t)} y2=${y(t)} />
+        <text x=${left - 6} y=${y(t) + 4} text-anchor="end">${short(t)}</text>`)}
+      ${lo < 0 ? html`<line class="zero" x1=${left} x2=${W} y1=${y(0)} y2=${y(0)} />` : null}
+      ${rows.map((row, i) => {
+        const x0 = left + band * i;
+        const groupW = series.length * (bw + 2);
+        const start = x0 + (band - groupW) / 2;
+        return html`<g>
+          ${i === current ? html`<rect class="sel" x=${x0 + 2} y="0" width=${band - 4} height=${plotH} rx="6" />` : null}
+          ${row.values.map((v, k) => html`<rect class=${series[k].cls} x=${start + k * (bw + 2)} y=${Math.min(y(v), y(0))}
+            width=${bw} height=${Math.max(1, Math.abs(y(v) - y(0)))} rx="3" />`)}
+          ${i % labelEvery === 0 || i === current ? html`<text x=${x0 + band / 2} y=${H - 6} text-anchor="middle">${row.label}</text>` : null}
+          <rect class="hit" x=${x0} y="0" width=${band} height=${H} onClick=${() => pick(i)}><title>${row.title || row.label}</title></rect>
+        </g>`;
+      })}
+    </svg>
+    ${r ? html`<div class="chart-tip"><b>${r.title || r.label}</b>${series.map((s, k) => html`<span><i class=${`legend-dot ${s.cls}`}></i>${s.name}: <b class="money">${f.money(r.values[k])}</b></span>`)}
+      ${r.extra || null}</div>` : null}
+  </div>`;
+}
+
+/** Linha (evolução do saldo). points: [{ label, value, title }] */
+export function Line({ points, height = 170 }) {
+  const [sel, setSel] = useState(points.length - 1);
+  const [ref, W] = useWidth();
+  if (!points.length) return null;
+  const H = height;
+  const left = 52;
+  const bottom = 22;
+  const plotH = H - bottom - 6;
+  const { y, lo, hi } = scale(points.map((p) => p.value), plotH, 0.12);
+  const step = points.length > 1 ? (W - left - 12) / (points.length - 1) : 0;
+  const x = (i) => left + 6 + step * i;
+  const yy = (v) => y(v) + 6;
+  const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${yy(p.value).toFixed(1)}`).join(" ");
+  const area = `${d} L${x(points.length - 1)},${yy(Math.max(lo, 0))} L${x(0)},${yy(Math.max(lo, 0))} Z`;
+  const p = points[sel];
+  const every = Math.ceil(points.length / Math.max(4, Math.floor(W / 70)));
+  return html`<div class="stack-sm" ref=${ref}>
+    <svg class="chart" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="Evolução">
+      ${ticks(lo, hi).map((t) => html`<line class="grid-line" x1=${left} x2=${W} y1=${yy(t)} y2=${yy(t)} />
+        <text x=${left - 6} y=${yy(t) + 4} text-anchor="end">${short(t)}</text>`)}
+      ${lo < 0 ? html`<line class="zero" x1=${left} x2=${W} y1=${yy(0)} y2=${yy(0)} />` : null}
+      <path class="area" d=${area} /><path class="line" d=${d} />
+      ${points.map((pt, i) => html`<g>
+        ${i % every === 0 || i === points.length - 1 ? html`<text x=${x(i)} y=${H - 4} text-anchor="middle">${pt.label}</text>` : null}
+        ${i === sel ? html`<circle class="pt" cx=${x(i)} cy=${yy(pt.value)} r="4.5" />` : null}
+        <rect class="hit" x=${x(i) - step / 2} y="0" width=${Math.max(step, 12)} height=${H} onClick=${() => setSel(i)}><title>${pt.title || pt.label}</title></rect>
+      </g>`)}
+    </svg>
+    ${p ? html`<div class="chart-tip"><b>${p.title || p.label}</b><span class="money">${f.money(p.value)}</span></div>` : null}
+  </div>`;
+}
+
+export const Legend = ({ series }) => html`<div class="legend">${series.map((s) => html`<span><i class=${`legend-dot ${s.cls}`}></i>${s.name}</span>`)}</div>`;

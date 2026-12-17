@@ -1,10 +1,14 @@
-// Financi: guarda a casca do app (página, estilos, scripts) no aparelho para abrir na hora, sem esperar o servidor
+// Financi: guarda a casca do app (página, estilos, módulos) no aparelho para abrir na hora, sem esperar o servidor
 // acordar. Os dados (/api) sempre vêm da rede. A cada abertura a casca é conferida em segundo plano; se mudou,
 // o cache é atualizado e o app mostra "Nova versão" (vale a partir da próxima abertura ou ao tocar em Atualizar).
-const CACHE = "financi-shell-v1";
-const SHELL = ["/", "/static/az/tokens.css", "/static/az/bundle.css", "/static/style.css", "/static/app.js",
-  "/static/vendor/echarts.min.js", "/static/manifest.webmanifest", "/static/icons/icon-192.png"];
-const WATCH = new Set(["/", "/static/app.js", "/static/style.css"]); // mudança nestes avisa a página
+const CACHE = "financi-shell-v2";
+const CODE = ["/", "/static/app.js", "/static/styles/tokens.css", "/static/styles/app.css", "/static/vendor/preact-htm.js",
+  "/static/lib/api.js", "/static/lib/auth.js", "/static/lib/format.js", "/static/lib/router.js", "/static/lib/store.js",
+  "/static/ui/components.js", "/static/ui/charts.js", "/static/ui/txlist.js",
+  "/static/pages/accounts.js", "/static/pages/cards.js", "/static/pages/entry.js", "/static/pages/home.js", "/static/pages/loans.js",
+  "/static/pages/login.js", "/static/pages/planning.js", "/static/pages/reports.js", "/static/pages/settings.js", "/static/pages/transactions.js"];
+const SHELL = [...CODE, "/static/manifest.webmanifest", "/static/icons/icon-192.png"];
+const WATCH = new Set(CODE); // mudança nestes avisa a página
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "no-cache" })))).then(() => self.skipWaiting()));
@@ -19,9 +23,13 @@ self.addEventListener("activate", (e) => {
 // compara o conteúdo (não o ETag: no Vercel a página vem da função, e o ETag pode variar entre instâncias)
 const changed = async (a, b) => (await a.clone().text()) !== (await b.clone().text());
 
+let notified = false;
 async function notifyUpdated() {
+  if (notified) return;
+  notified = true;
   const clients = await self.clients.matchAll({ type: "window" });
   clients.forEach((c) => c.postMessage({ type: "updated" }));
+  setTimeout(() => { notified = false; }, 10000);
 }
 
 self.addEventListener("fetch", (e) => {
