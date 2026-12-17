@@ -4,7 +4,7 @@ import { api } from "../lib/api.js";
 import * as f from "../lib/format.js";
 import { changed, toast } from "../lib/store.js";
 import { editTransaction } from "../pages/entry.js";
-import { Amount, Badge, Icon, StatusBadge } from "./components.js";
+import { Amount, Badge, Icon, StatusBadge, chooseScope } from "./components.js";
 
 const initials = (s) => (s || "?").trim().slice(0, 1).toUpperCase();
 
@@ -17,7 +17,20 @@ export async function quickPay(t) {
   changed();
 }
 
-export function TxRow({ t, showAccount = true, selecting, selected, onToggle, showDate }) {
+/** Exclui um lançamento (em recorrência/parcelamento pergunta o alcance). Resolve com o número de removidos. */
+export async function deleteTx(t) {
+  let scope = "one";
+  if (t.series_id) {
+    scope = await chooseScope({ action: "excluir", seriesKind: t.series_kind });
+    if (!scope) return 0;
+  }
+  const r = await api.del(`/api/transactions/${t.id}${scope === "one" ? "" : `?scope=${scope}`}`);
+  toast(r.removed > 1 ? f.plural(r.removed, "lançamento excluído", "lançamentos excluídos") : "Lançamento excluído");
+  changed();
+  return r.removed;
+}
+
+export function TxRow({ t, showAccount = true, selecting, selected, onToggle, showDate, onDelete }) {
   const transfer = t.kind === "transferencia";
   const cat = transfer ? (Number(t.amount) < 0 ? `para ${t.other_account || "outra conta"}` : `de ${t.other_account || "outra conta"}`)
     : t.category ? (t.parent ? `${t.parent} › ${t.category}` : t.category) : "Sem categoria";
@@ -44,11 +57,13 @@ export function TxRow({ t, showAccount = true, selecting, selected, onToggle, sh
       ${pending ? html`<span class="row nowrap" style="gap:4px"><${StatusBadge} status=${t.status} />${due ? html`<span class="xs muted">${due}</span>` : null}</span>` : null}</span>
     ${pending && !selecting && !(t.invoice_id && !transfer) ? html`<button class="icon-btn" title=${t.kind === "receita" ? "Marcar recebido" : "Marcar pago"}
       aria-label=${t.kind === "receita" ? "Marcar recebido" : "Marcar pago"} onClick=${(e) => { e.stopPropagation(); quickPay(t); }}><${Icon} name="check" /></button>` : null}
+    ${onDelete && !selecting ? html`<button class="icon-btn plain row-del" title="Excluir" aria-label=${`Excluir ${t.description}`}
+      onClick=${(e) => { e.stopPropagation(); onDelete(t); }}><${Icon} name="trash" /></button>` : null}
   </div>`;
 }
 
 /** Agrupa por data (do mais novo para o mais antigo, como veio da API). */
-export function TxGroups({ items, showAccount = true, selecting, selected, onToggle }) {
+export function TxGroups({ items, showAccount = true, selecting, selected, onToggle, onDelete }) {
   // na lista geral a transferência aparece uma vez (o lado que sai), quando os dois lados estão na lista
   const outgoing = new Set(items.filter((t) => t.transfer_id && Number(t.amount) < 0).map((t) => t.transfer_id));
   const shown = showAccount ? items.filter((t) => !(t.transfer_id && Number(t.amount) > 0 && outgoing.has(t.transfer_id))) : items;
@@ -60,6 +75,6 @@ export function TxGroups({ items, showAccount = true, selecting, selected, onTog
   }
   return html`<div class="list">${groups.map((g) => html`<div key=${g.date}>
     <div class="day"><span>${f.dayLabel(g.date)}</span></div>
-    ${g.items.map((t) => html`<${TxRow} key=${t.id} t=${t} showAccount=${showAccount} selecting=${selecting} selected=${selected?.has(t.id)} onToggle=${onToggle} />`)}
+    ${g.items.map((t) => html`<${TxRow} key=${t.id} t=${t} showAccount=${showAccount} selecting=${selecting} selected=${selected?.has(t.id)} onToggle=${onToggle} onDelete=${onDelete} />`)}
   </div>`)}</div>`;
 }

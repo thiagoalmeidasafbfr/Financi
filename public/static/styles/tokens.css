@@ -1,103 +1,186 @@
-/* Financi: tokens do visual. Claro por padrão, escuro conforme o sistema ou escolhido em Ajustes. */
+/* Financi — tokens do visual (no estilo do GROH: navy, roxo, verde-limão e laranja; Khand nos números e títulos,
+   Hind no texto). Claro e escuro usam os mesmos nomes: a tela troca só os valores.
+   Princípios: calma em vez de alarme (o coral fica só para o que estourou de verdade), números primeiro,
+   uma ação principal por tela. */
 :root {
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font: "Hind", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Khand", "Hind", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* paleta */
+  --navy-990: #040932;
+  --navy-900: #0b1240;
+  --navy-800: #141c52;
+  --navy-700: #1e2763;
+  --purple-400: #995ef0;
+  --purple-700: #4b13c7;
+  --purple-100: #efe7fd;
+  --green-300: #cfff5e;
+  --green-400: #b6ec3a;
+  --green-800: #2f6b00;
+  --orange-400: #ff8228;
+  --orange-600: #ff5748;
+  --slate-200: #d5dae2;
+  --ink-black: #0b0d1a;
 
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
 
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --pill: 999px;
 
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 15px;
-  --text-lg: 18px;
-  --text-xl: 24px;
-  --text-2xl: 30px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 34px;
+  --text-4xl: 44px;
 
-  --sidebar: 232px;
-  --bottombar: 64px;
+  --sidebar: 248px;
+  --tabbar: 64px;
   --content-max: 1120px;
   --tap: 44px;
+  --ease: cubic-bezier(.22, .61, .36, 1);
 
   color-scheme: light;
-  --bg: #f5f6f8;
-  --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --border: #e3e6eb;
-  --text: #14171f;
-  --muted: #646b78;
-  --faint: #9aa1ad;
-  --accent: #2459d6;
-  --accent-soft: #e8eefc;
-  --on-accent: #ffffff;
-  --pos: #0f8a5f;
-  --pos-soft: #e3f4ec;
-  --neg: #c8372d;
-  --neg-soft: #fbe9e7;
-  --warn: #b26a00;
-  --warn-soft: #fdf1dc;
-  --chart-a: #2459d6;   /* receitas / série principal */
-  --chart-b: #c3ccdb;   /* despesas / comparação */
-  --chart-grid: #e8ebf0;
-  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
-  --backdrop: rgba(15, 20, 30, .4);
+  --bg: #ffffff;
+  --card: #f3f4f8;
+  --card-2: #e9ebf1;
+  --well: #e7e9f0;
+  --line: #e3e5ec;
+  --line-strong: #c9cdd8;
+  --field: #ffffff;
+  --text: #0b0d1a;
+  --muted: #6b6f80;
+  --faint: #9fa3b3;
+  --primary: #0b0d1a;
+  --on-primary: #ffffff;
+  --accent: #7c3fe4;            /* links e foco (roxo legível no claro) */
+  --accent-soft: #efe7fd;
+  --lime: #cfff5e;
+  --on-lime: #0b0d1a;
+  --pos: #2f6b00;              /* entrada */
+  --pos-soft: #ecfbcc;
+  --neg: #e3473a;              /* estourou / negativo de verdade */
+  --neg-soft: #ffe8e5;
+  --warn: #c25a00;             /* atenção calma (75% do orçamento, atrasado) */
+  --warn-soft: #fff0e3;
+  --track: #e3e5ec;
+  --bar: #a9df2c;              /* orçamento dentro do limite */
+  --ring: #995ef0;             /* metas */
+  --hero: #0b0d1a;
+  --hero-ink: #ffffff;
+  --hero-muted: #a6a9ba;
+  --hero-pill: rgba(255, 255, 255, .08);
+  --tabbar-bg: #ffffff;
+  --tabbar-shadow: 0 10px 30px rgba(11, 13, 26, .14), 0 1px 0 rgba(11, 13, 26, .04);
+  --sheet: #ffffff;
+  --backdrop: rgba(4, 9, 50, .38);
+  --toast: #0b0d1a;
+  --on-toast: #ffffff;
+  --chart-a: #a9df2c;          /* receitas */
+  --chart-b: #ff8228;          /* despesas */
+  --chart-line: #995ef0;
+  --chart-grid: #e3e5ec;
+  --cell-now: #f6f1ff;
+  --cell-late: #fff4ea;
+  --shadow: none;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0d1016;
-    --surface: #151a22;
-    --surface-2: #1c222c;
-    --border: #262d39;
-    --text: #e8ebf0;
-    --muted: #9aa3b2;
-    --faint: #6b7483;
-    --accent: #6e9bff;
-    --accent-soft: #1b2740;
-    --on-accent: #0d1016;
-    --pos: #4cc79a;
-    --pos-soft: #13291f;
-    --neg: #ff7b70;
-    --neg-soft: #33191a;
-    --warn: #f0b252;
-    --warn-soft: #2f2412;
-    --chart-a: #6e9bff;
-    --chart-b: #3a4452;
-    --chart-grid: #222934;
-    --shadow: none;
-    --backdrop: rgba(0, 0, 0, .55);
+    --bg: #040932;
+    --card: #0e1547;
+    --card-2: #161e58;
+    --well: #1b2462;
+    --line: #1f285f;
+    --line-strong: #323c7a;
+    --field: #0b1240;
+    --text: #ffffff;
+    --muted: #a8adcb;
+    --faint: #6d74a3;
+    --primary: #ffffff;
+    --on-primary: #040932;
+    --accent: #b08bff;
+    --accent-soft: #241a5c;
+    --pos: #cfff5e;
+    --pos-soft: #26330f;
+    --neg: #ff7a6e;
+    --neg-soft: #3a1a24;
+    --warn: #ffab66;
+    --warn-soft: #3a2616;
+    --track: #1f285f;
+    --bar: #cfff5e;
+    --ring: #a678ff;
+    --hero: #e9eaf6;
+    --hero-ink: #0b0d1a;
+    --hero-muted: #5d6178;
+    --hero-pill: rgba(11, 13, 26, .07);
+    --tabbar-bg: #161e58;
+    --tabbar-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+    --sheet: #0b1240;
+    --backdrop: rgba(0, 0, 0, .6);
+    --toast: #ffffff;
+    --on-toast: #040932;
+    --chart-a: #cfff5e;
+    --chart-b: #ff8228;
+    --chart-line: #a678ff;
+    --chart-grid: #1f285f;
+    --cell-now: #151d55;
+    --cell-late: #2a2140;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d1016;
-  --surface: #151a22;
-  --surface-2: #1c222c;
-  --border: #262d39;
-  --text: #e8ebf0;
-  --muted: #9aa3b2;
-  --faint: #6b7483;
-  --accent: #6e9bff;
-  --accent-soft: #1b2740;
-  --on-accent: #0d1016;
-  --pos: #4cc79a;
-  --pos-soft: #13291f;
-  --neg: #ff7b70;
-  --neg-soft: #33191a;
-  --warn: #f0b252;
-  --warn-soft: #2f2412;
-  --chart-a: #6e9bff;
-  --chart-b: #3a4452;
-  --chart-grid: #222934;
-  --shadow: none;
-  --backdrop: rgba(0, 0, 0, .55);
+  --bg: #040932;
+  --card: #0e1547;
+  --card-2: #161e58;
+  --well: #1b2462;
+  --line: #1f285f;
+  --line-strong: #323c7a;
+  --field: #0b1240;
+  --text: #ffffff;
+  --muted: #a8adcb;
+  --faint: #6d74a3;
+  --primary: #ffffff;
+  --on-primary: #040932;
+  --accent: #b08bff;
+  --accent-soft: #241a5c;
+  --pos: #cfff5e;
+  --pos-soft: #26330f;
+  --neg: #ff7a6e;
+  --neg-soft: #3a1a24;
+  --warn: #ffab66;
+  --warn-soft: #3a2616;
+  --track: #1f285f;
+  --bar: #cfff5e;
+  --ring: #a678ff;
+  --hero: #e9eaf6;
+  --hero-ink: #0b0d1a;
+  --hero-muted: #5d6178;
+  --hero-pill: rgba(11, 13, 26, .07);
+  --tabbar-bg: #161e58;
+  --tabbar-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  --sheet: #0b1240;
+  --backdrop: rgba(0, 0, 0, .6);
+  --toast: #ffffff;
+  --on-toast: #040932;
+  --chart-a: #cfff5e;
+  --chart-b: #ff8228;
+  --chart-line: #a678ff;
+  --chart-grid: #1f285f;
+  --cell-now: #151d55;
+  --cell-late: #2a2140;
 }

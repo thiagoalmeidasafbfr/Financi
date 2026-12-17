@@ -5,9 +5,9 @@ import * as f from "../lib/format.js";
 import { go, href } from "../lib/router.js";
 import { changed, getState, openSheet, toast, useData, useStore, withPerson } from "../lib/store.js";
 import {
-  AccountSelect, AsyncButton, Empty, ErrorBox, Field, Icon, Item, Loading, MonthNav, Seg, Sheet, categoryLabel,
+  AccountSelect, AsyncButton, Empty, ErrorBox, Field, Icon, Item, Loading, MonthNav, Seg, Sheet, categoryLabel, confirm,
 } from "../ui/components.js";
-import { TxGroups } from "../ui/txlist.js";
+import { TxGroups, deleteTx } from "../ui/txlist.js";
 
 const PAGE = 200;
 
@@ -118,7 +118,7 @@ export function Transactions({ route }) {
     <div class="card">
       ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : !data.items.length
         ? html`<${Empty} icon="list" title="Nenhum lançamento">${active.length || flt.q ? "Nada com esses filtros." : "Toque em + para lançar uma despesa ou receita."}<//>`
-        : html`<${TxGroups} items=${data.items} selecting=${selecting} selected=${selected} onToggle=${toggle} />
+        : html`<${TxGroups} items=${data.items} selecting=${selecting} selected=${selected} onToggle=${toggle} onDelete=${deleteTx} />
           ${data.count > data.items.length ? html`<div class="row" style="justify-content:center;padding-top:12px">
             <button class="btn" disabled=${loading} onClick=${() => setPages(pages + 1)}>Carregar mais (${data.count - data.items.length})</button></div>` : null}`}
     </div>
@@ -148,6 +148,15 @@ function SelectionBar({ selected, items, onAll, onDone }) {
     changed();
     onDone();
   };
+  const remove = async () => {
+    if (!n) return toast("Selecione lançamentos");
+    if (!(await confirm({ title: `Excluir ${f.plural(n, "lançamento", "lançamentos")}?`, danger: true, ok: "Excluir",
+      message: "Saem do extrato e dos saldos. Em recorrências e parcelamentos, só as ocorrências selecionadas saem; transferências saem dos dois lados." }))) return;
+    const r = await api.post("/api/transactions/bulk-delete", { ids: [...selected] });
+    toast(f.plural(r.removed, "lançamento excluído", "lançamentos excluídos"));
+    changed();
+    onDone();
+  };
   const kind = items.find((t) => selected.has(t.id))?.kind;
   return html`<div class="selbar">
     <b class="small">${f.plural(n, "selecionado", "selecionados")}</b>
@@ -159,6 +168,7 @@ function SelectionBar({ selected, items, onAll, onDone }) {
         <option value=${c.id}>${c.name}</option>${c.children.map((k) => html`<option value=${k.id}>${k.name}</option>`)}</optgroup>`)}
     </select>
     <${AsyncButton} cls="btn primary sm" onClick=${apply}>Aplicar<//>
+    <${AsyncButton} cls="btn danger sm" onClick=${remove}><${Icon} name="trash" />Excluir<//>
   </div>`;
 }
 
@@ -167,7 +177,7 @@ export const transactionsHref = (query) => href("/lancamentos", query);
 /** No celular, as ações menos usadas ficam num menu. */
 const moreActions = (toggleSelecting, exportUrl) => openSheet((close) => html`<${Sheet} title="Lançamentos" close=${close}>
   <div class="list">
-    <${Item} icon="check" title="Selecionar vários" desc="Para mudar a categoria de uma vez" onClick=${() => { close(); toggleSelecting(); }} />
+    <${Item} icon="check" title="Selecionar vários" desc="Para excluir ou mudar a categoria de uma vez" onClick=${() => { close(); toggleSelecting(); }} />
     <${Item} icon="upload" title="Importar extrato ou planilha" href="#/ajustes/importar" onClick=${() => close()} />
     <a class="item" href=${exportUrl} download onClick=${() => close()}><span class="dot"><${Icon} name="download" /></span>
       <span class="main"><span class="title">Exportar CSV</span><span class="desc">Os lançamentos filtrados</span></span></a>

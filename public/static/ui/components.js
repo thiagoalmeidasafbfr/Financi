@@ -42,6 +42,19 @@ const PATHS = {
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0",
   tag: "M3 12V4h8l10 10-8 8z M7.5 8.5h.01",
   flag: "M5 21V4 M5 4h11l-2 4 2 4H5",
+  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  eyeoff: "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9 M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  grid: "M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18",
+  bell: "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.9 1.9 0 0 0 3.4 0",
+  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20 M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+  mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z M19 10v2a7 7 0 0 1-14 0v-2 M12 19v3",
+  camera: "M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
+  trophy: "M8 21h8 M12 17v4 M7 4h10v5a5 5 0 0 1-10 0z M17 5h3v2a3 3 0 0 1-3 3 M7 5H4v2a3 3 0 0 0 3 3",
+  send: "M22 2 11 13 M22 2l-7 20-4-9-9-4z",
+  pause: "M8 5v14 M16 5v14",
+  play: "M7 4l13 8-13 8z",
+  archive: "M3 4h18v4H3z M5 8v12h14V8 M10 12h4",
 };
 export const Icon = ({ name, size }) => html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style=${size ? `width:${size}px;height:${size}px` : ""}>
   ${(PATHS[name] || "").split(" M").map((d, i) => html`<path d=${i ? `M${d}` : d} />`)}
@@ -58,28 +71,72 @@ export const Amount = ({ value, kind }) => {
   return html`<span class=${`money ${cls}`}>${f.signed(v)}</span>`;
 };
 export const Badge = ({ tone = "", children }) => html`<span class=${`badge ${tone}`}>${children}</span>`;
+/** Atrasado em laranja (calmo); vermelho fica só para gasto acima do limite. */
 export const StatusBadge = ({ status }) => (status === "atrasado"
-  ? html`<${Badge} tone="neg">atrasado<//>` : status === "pendente" ? html`<${Badge} tone="warn">pendente<//>` : null);
+  ? html`<${Badge} tone="warn">atrasado<//>` : status === "pendente" ? html`<${Badge} tone="accent">pendente<//>` : null);
+/** Tom pelo quanto já foi usado: laranja a partir de 75%, coral acima de 100%. */
+export const usageTone = (value, max) => (max > 0 && value > max ? "neg" : max > 0 && value / max >= 0.75 ? "warn" : "");
 export const Progress = ({ value, max, tone, mark }) => {
   const p = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const t = tone ?? (max > 0 && value > max ? "neg" : max > 0 && value / max > 0.9 ? "warn" : "");
+  const t = tone ?? usageTone(value, max);
   return html`<div class=${`bar ${t}`} role="progressbar" aria-valuenow=${Math.round(p)} aria-valuemin="0" aria-valuemax="100">
     <span style=${`width:${p}%`}></span>${mark !== undefined && mark !== null ? html`<i class="mark" style=${`left:${Math.min(100, mark * 100)}%`}></i>` : null}</div>`;
+};
+/** Anel de progresso (metas): roxo, verde-limão quando completa. */
+export const Ring = ({ value, max, size = 56, stroke = 6, label }) => {
+  const p = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return html`<span class=${`ring ${p >= 1 ? "done" : ""}`} style=${`width:${size}px;height:${size}px`} role="img" aria-label=${`${Math.round(p * 100)}%`}>
+    <svg width=${size} height=${size} viewBox=${`0 0 ${size} ${size}`}>
+      <circle class="track" cx=${size / 2} cy=${size / 2} r=${r} stroke-width=${stroke} />
+      <circle class="value" cx=${size / 2} cy=${size / 2} r=${r} stroke-width=${stroke} stroke-dasharray=${`${c * p} ${c}`} />
+    </svg><span class="label" style=${size < 64 ? "font-size:14px" : ""}>${label ?? `${Math.round(p * 100)}%`}</span></span>`;
+};
+/** Medidor em meia-lua (limite do mês). */
+export const Gauge = ({ value, max, caption, width = 240 }) => {
+  const p = max > 0 ? Math.max(0, value / max) : 0;
+  const stroke = 18;
+  const r = (width - stroke) / 2;
+  const len = Math.PI * r;
+  const h = r + stroke / 2;
+  return html`<div class=${`gauge ${usageTone(value, max)}`} role="img" aria-label=${`${Math.round(p * 100)}% do limite`}>
+    <svg width=${width} height=${h} viewBox=${`0 0 ${width} ${h}`}>
+      <path class="track" d=${`M ${stroke / 2} ${h} A ${r} ${r} 0 0 1 ${width - stroke / 2} ${h}`} stroke-width=${stroke} />
+      ${p > 0 ? html`<path class="value" d=${`M ${stroke / 2} ${h} A ${r} ${r} 0 0 1 ${width - stroke / 2} ${h}`} stroke-width=${stroke}
+        stroke-dasharray=${`${len * Math.min(1, p)} ${len}`} />` : null}
+    </svg>
+    <span class="pct">${f.pct(p)}</span>${caption ? html`<span class="cap">${caption}</span>` : null}</div>`;
 };
 export const Kpi = ({ label, value, sub, big, tone }) => html`<div class=${`kpi ${big ? "big" : ""}`}>
   <span class="label">${label}</span><span class=${`value money ${tone || ""}`}>${typeof value === "number" ? f.money(value) : value}</span>
   ${sub ? html`<span class="sub">${sub}</span>` : null}</div>`;
+/** Variação contra o período anterior: melhora em verde, piora em laranja (sem alarme). */
 export const Delta = ({ now, before, inverse = false }) => {
   const d = f.delta(now, before);
   if (d === null || !isFinite(d) || Math.abs(d) < 0.005) return html`<span class="muted small">igual</span>`;
   const good = inverse ? d < 0 : d > 0;
-  return html`<span class=${`small ${good ? "pos" : "neg"}`}>${d > 0 ? "▲" : "▼"} ${f.pct(Math.abs(d))}</span>`;
+  return html`<span class=${`small ${good ? "pos" : "warn"}`}>${d > 0 ? "▲" : "▼"} ${f.pct(Math.abs(d))}</span>`;
 };
+
+/** Aviso de orçamento: a categoria passou de 75% do limite (ou estourou). */
+export function BudgetAlert({ a, onDismiss, here }) {
+  return html`<div class=${`alert nudge budget-alert ${a.over ? "neg" : ""}`}>
+    <span class="ic"><${Icon} name="alert" /></span>
+    <div class="body">
+      <b>${a.over ? `${a.name}: ${f.money(-a.left)} acima do limite` : `${a.name}: ${f.pct(a.pct)} do limite usado`}</b>
+      <span class="small muted">${a.over ? `Gasto ${f.money(a.spent)} de ${f.money(a.limit)} neste mês.`
+        : a.days_left ? `Restam ${f.money(a.left)} para ${f.plural(a.days_left, "dia", "dias")}.` : `Restam ${f.money(a.left)}.`}</span>
+      ${here && !onDismiss ? null : html`<div class="actions">${here ? null : html`<a class="btn sm primary" href="#/planejamento/orcamento">Ver orçamento</a>`}
+        ${onDismiss ? html`<button class="btn sm ghost" onClick=${onDismiss}>Dispensar</button>` : null}</div>`}
+    </div>
+  </div>`;
+}
 
 // ------------------------------------------------------------ estados
 export const Loading = () => html`<div class="loading"><div class="spinner"></div></div>`;
-export const Empty = ({ icon = "info", title, children }) => html`<div class="empty"><${Icon} name=${icon} />
-  ${title ? html`<b>${title}</b>` : null}<div class="small">${children}</div></div>`;
+export const Empty = ({ icon = "info", title, children }) => html`<div class="empty">
+  ${title ? html`<span class="glyph"><${Icon} name=${icon} /></span><b>${title}</b>` : html`<${Icon} name=${icon} />`}<div class="small">${children}</div></div>`;
 export const ErrorBox = ({ error }) => html`<div class="alert neg"><${Icon} name="alert" /><span class="grow">${error?.message || "Não foi possível carregar"}</span></div>`;
 
 // ------------------------------------------------------------ controles

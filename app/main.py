@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import auth, migrations
-from .api import core, imports, money, transactions
+from .api import assist, core, imports, money, transactions
 from .core.errors import AppError
 from .db import engine
 from .integrations import ai
@@ -85,7 +85,7 @@ def status():
 
 
 app.include_router(auth.router)
-for module in (core, transactions, money, imports):
+for module in (core, transactions, money, imports, assist):
     app.include_router(module.router)
 
 

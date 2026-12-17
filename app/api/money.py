@@ -11,7 +11,7 @@ from ..core import dates
 from ..core.errors import Invalid, NotFound
 from ..db import get_session
 from ..models import Series
-from ..services import budgets, cards, catalog, dashboard, goals, ledger, loans, planning, reports, scope, series
+from ..services import budgets, cards, catalog, dashboard, goals, grid, insights, ledger, loans, planning, reports, scope, series
 from .deps import commit, fresh, today
 from .schemas import BudgetIn, ContributionIn, GoalIn, InvoicePay, LoanIn, PayoffIn, SeriesEnd, SeriesPatch
 
@@ -163,6 +163,18 @@ def list_goals(db: Session = Depends(get_session), day: date = Depends(today)):
     return goals.overview(db, day)
 
 
+@router.get("/goals/capacity")
+def goal_capacity(db: Session = Depends(get_session), day: date = Depends(today)):
+    """Média do que sobra por mês (para sugerir o plano de uma meta)."""
+    return goals.capacity(db, day)
+
+
+@router.get("/goals/{gid}/history")
+def goal_history(gid: int, db: Session = Depends(get_session), day: date = Depends(today)):
+    """Evolução do guardado mês a mês e o ritmo dos últimos 3 meses (para a tela da meta)."""
+    return goals.history(db, goals.get(db, gid), day)
+
+
 @router.post("/goals", status_code=201)
 def create_goal(body: GoalIn, db: Session = Depends(get_session)):
     return commit(db, {"id": goals.save(db, body.data()).id})
@@ -198,6 +210,13 @@ def get_commitments(person: str | None = None, months: int = Query(12, ge=3, le=
     return planning.commitments(db, person, day, months)
 
 
+@router.get("/planning/grid")
+def get_grid(person: str | None = None, months: int = Query(12, ge=1, le=grid.MAX_MONTHS), db: Session = Depends(get_session),
+             day: date = Depends(today)):
+    """Mês a mês: recorrências, parcelas e contas agendadas em linhas, um mês por coluna."""
+    return grid.month_grid(db, person, day, months)
+
+
 # ---------------------------------------------------------------- relatórios
 def _period(start: date | None, end: date | None, day: date, months: int) -> tuple[date, date]:
     end = dates.month_end(end or day)
@@ -205,6 +224,12 @@ def _period(start: date | None, end: date | None, day: date, months: int) -> tup
     if start > end:
         raise Invalid("O início do período é depois do fim")
     return start, end
+
+
+@router.get("/reports/insights")
+def report_insights(period: str = "mes", date_: date | None = Query(None, alias="date"), person: str | None = None,
+                    db: Session = Depends(get_session), day: date = Depends(today)):
+    return insights.overview(db, person, period, date_ or day, day)
 
 
 @router.get("/reports/summary")

@@ -9,11 +9,12 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..core.errors import Invalid
 from ..db import get_session
 from ..models import Account, Category, Transaction
 from ..services import categorize, ledger, reports
 from .deps import commit, fresh, today
-from .schemas import BulkCategory, PayIn, TransactionIn, TransactionPatch
+from .schemas import BulkCategory, BulkIds, PayIn, TransactionIn, TransactionPatch
 
 router = APIRouter(prefix="/api/transactions", tags=["lançamentos"])
 Scope = Literal["one", "next", "all"]
@@ -23,10 +24,20 @@ def _filters(start: date | None = None, end: date | None = None, account_id: int
              category_id: int | None = None, kind: Literal["despesa", "receita", "transferencia"] | None = None,
              status: Literal["pago", "pendente", "atrasado"] | None = None, q: str | None = None, person: str | None = None,
              review: bool = False, series_id: int | None = None, invoice_id: int | None = None,
-             import_id: int | None = None) -> dict:
-    return {"start": start, "end": end, "account_id": account_id, "category_id": category_id, "kind": kind,
+             import_id: int | None = None, ids: str | None = Query(None, max_length=8000)) -> dict:
+    return {"ids": _ids(ids), "start": start, "end": end, "account_id": account_id, "category_id": category_id, "kind": kind,
             "status": status, "q": q, "person": person, "review": review, "series_id": series_id,
             "invoice_id": invoice_id, "import_id": import_id}
+
+
+def _ids(raw: str | None) -> list[int] | None:
+    """"1,2,3" → [1, 2, 3] (os lançamentos de uma célula do Mês a mês)."""
+    if not raw:
+        return None
+    try:
+        return [int(x) for x in raw.split(",") if x.strip()][:1000]
+    except ValueError:
+        raise Invalid("Lista de lançamentos inválida") from None
 
 
 Filters = Depends(_filters)
@@ -104,6 +115,12 @@ def pay(tid: int, body: PayIn, db: Session = Depends(get_session), day: date = D
     tx = ledger.pay(db, tid, day, body.paid_at, body.amount)
     db.commit()
     return ledger.out_many(db, [tx], day)[0]
+
+
+@router.post("/bulk-delete")
+def bulk_delete(body: BulkIds, db: Session = Depends(get_session), day: date = Depends(today)):
+    """Exclui vários lançamentos (cada um só ele; transferência leva os dois lados)."""
+    return commit(db, {"removed": ledger.bulk_delete(db, body.ids, day)})
 
 
 @router.post("/bulk-category")

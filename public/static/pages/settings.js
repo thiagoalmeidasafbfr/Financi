@@ -1,4 +1,5 @@
-// Ajustes: aparência, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha) e relatório da migração.
+// Ajustes: aparência, perfil e avisos, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha), backup,
+// apagar tudo e relatório da migração.
 import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import { BIO_NAME, bioSupported, disableFaceId, enableFaceId, faceIdKey, forgetDevice, hasFaceId, logout } from "../lib/auth.js";
@@ -20,7 +21,7 @@ export function applyTheme(t) {
 }
 
 export function Settings() {
-  const { status, people, categories } = useStore();
+  const { status, people, categories, profile } = useStore();
   const [theme, setTheme] = useState(currentTheme());
   const { data: report } = useData("/api/migration-report");
   const migrated = report && (report.lancamentos_antes || report.saldos?.length);
@@ -29,12 +30,19 @@ export function Settings() {
       <${Seg} value=${theme} onChange=${(t) => { applyTheme(t); setTheme(t); }} options=${[["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]]} />
       <p class="xs muted" style="margin-top:8px">No celular, use “Adicionar à Tela de Início” no navegador para abrir o Financi como app.</p></div>
     <div class="card"><div class="list">
+      <${Item} href="#/ajustes/perfil" icon="bell" title="Perfil e avisos" desc=${profileDesc(profile)} />
       <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX ou CSV do banco e do cartão, planilha de planejamento, histórico e desfazer" />
       <${Item} href="#/ajustes/categorias" icon="tag" title="Categorias" desc=${`${categories.length} principais, com subcategorias`} />
       <${Item} href="#/ajustes/regras" icon="sparkle" title="Regras de categorização" desc="Como os lançamentos importados recebem categoria" />
       <${Item} href="#/ajustes/pessoas" icon="user" title="Pessoas" desc=${people.length ? people.map((p) => p.name).join(", ") : "Titulares das contas (para filtrar por pessoa)"} />
       ${status?.auth ? html`<${Item} href="#/ajustes/acesso" icon="face" title="Acesso" desc=${`Senha e ${BIO_NAME}`} />` : null}
       ${migrated ? html`<${Item} href="#/ajustes/migracao" icon="check" title="Atualização dos dados" desc="O que a nova versão converteu e conferiu" />` : null}
+    </div></div>
+    <div class="card"><div class="list">
+      <${Item} href="#/ajustes/backup" icon="download" title="Backup" desc=${lastBackup() ? `Último neste aparelho em ${f.dmy(lastBackup())}` : "Baixar todos os dados num arquivo ou restaurar de um backup"} />
+    </div></div>
+    <div class="card danger-zone"><div class="list">
+      <${Item} href="#/ajustes/apagar" icon="trash" tone="neg" title="Apagar todos os dados" desc="Começar do zero: lançamentos, contas, cartões, orçamentos e metas" />
     </div></div>
     <div class="card small muted stack-sm">
       <span>Categorização por IA: ${status?.ai ? html`<b class="pos">ligada</b>` : "desligada (defina ANTHROPIC_API_KEY no servidor para ligar)"}.</span>
@@ -43,7 +51,179 @@ export function Settings() {
   </div>`;
 }
 
-export const Back = () => html`<a class="link row" href="#/ajustes" style="gap:4px"><${Icon} name="left" size="16" />Ajustes</a>`;
+// ------------------------------------------------------------ perfil e avisos
+const profileDesc = (p) => {
+  if (!p) return "Seu nome e quais avisos aparecem no sino";
+  const off = Object.values(p.avisos).filter((v) => !v).length;
+  return `${p.name ? `${p.name} · ` : ""}${off ? `${off} aviso${off > 1 ? "s" : ""} desligado${off > 1 ? "s" : ""}` : "todos os avisos ligados"}`;
+};
+
+/** Como chamar você (no "Olá") e quais avisos aparecem no sino. Vale em todos os aparelhos. */
+export function Profile() {
+  const { profile } = useStore();
+  const [name, setName] = useState(profile?.name || "");
+  if (!profile) return html`<${Loading} />`;
+  const save = async (patch, msg) => {
+    await api.put("/api/profile", patch);
+    if (msg) toast(msg);
+    changed();
+  };
+  return html`<div class="stack" style="max-width:760px">
+    <form class="card form" onSubmit=${(e) => { e.preventDefault(); save({ name }, "Nome salvo"); }}>
+      <div class="card-head"><h3>Como quer ser chamado</h3></div>
+      <${Field} label="Nome" hint="Aparece no Início: “Olá, …”. Deixe em branco para não usar.">
+        <input class="input" value=${name} maxlength="40" onInput=${(e) => setName(e.target.value)} autocomplete="given-name" /><//>
+      <div><button class="btn primary">Salvar nome</button></div>
+    </form>
+    <div class="card">
+      <div class="card-head"><div><h3>Avisos no sino</h3><span class="small muted">Lembretes calmos, calculados dos seus dados. Desligue os que não quer ver.</span></div></div>
+      <div class="stack-sm">${Object.entries(profile.avisos_nomes).map(([k, label]) => html`<${Switch} key=${k} label=${label}
+        checked=${profile.avisos[k]} onChange=${(v) => save({ avisos: { [k]: v } })} />`)}</div>
+    </div>
+    ${profile.ocultar_primeiros_passos ? html`<div class="card"><div class="list">
+      <${Item} icon="check" title="Mostrar os primeiros passos de novo" desc="A lista de começo no Início"
+        onClick=${() => save({ ocultar_primeiros_passos: false }, "Primeiros passos de volta no Início")} /></div></div>` : null}
+  </div>`;
+}
+
+// ------------------------------------------------------------ apagar tudo
+/** Apaga a base inteira (com confirmação digitada) e volta ao começo, com as categorias padrão. */
+export function Reset() {
+  const { data, error } = useData("/api/reset");
+  const [word, setWord] = useState("");
+  const ready = word.trim().toUpperCase() === "APAGAR";
+  const wipe = async () => {
+    if (!ready) return toast("Digite APAGAR para confirmar");
+    await api.post("/api/reset", { confirmation: word.trim() });
+    setWord("");
+    toast("Todos os dados foram apagados");
+    changed();
+    location.hash = "#/inicio";
+  };
+  const label = { lancamentos: "lançamentos", contas: "contas e cartões", recorrencias: "recorrências e parcelamentos", orcamentos: "limites de orçamento",
+    metas: "metas", importacoes: "importações", pessoas: "pessoas" };
+  return html`<div class="stack" style="max-width:640px">
+    <div class="card danger-zone stack">
+      <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot neg"><${Icon} name="alert" /></span>
+        <div class="stack-sm"><h2>Isto apaga tudo</h2><p class="muted small">Some de vez: não dá para desfazer. Antes, baixe um backup:
+          com ele dá para trazer tudo de volta em Ajustes › Backup.</p>
+          <div><${AsyncButton} cls="btn sm" onClick=${downloadBackup}><${Icon} name="download" />Baixar backup antes<//></div></div></div>
+      ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`<dl class="kv">
+        ${Object.entries(label).filter(([k]) => data[k]).map(([k, l]) => html`<dt>${l}</dt><dd class="money">${f.number(data[k]).replace(/,00$/, "")}</dd>`)}
+        ${Object.keys(label).every((k) => !data[k]) ? html`<dt>Nada cadastrado</dt><dd>—</dd>` : null}</dl>`}
+      <p class="small">Ficam a senha e o acesso por ${BIO_NAME}. As categorias e as regras de categorização voltam ao padrão
+        (as regras que você criou saem).</p>
+      <${Field} label="Para confirmar, digite APAGAR"><input value=${word} autocomplete="off" autocapitalize="characters" spellcheck="false"
+        onInput=${(e) => setWord(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && ready && wipe()} aria-label="Digite APAGAR" /><//>
+      <div class="row"><a class="btn" href="#/ajustes">Cancelar</a>
+        <${AsyncButton} cls="btn danger fill" disabled=${!ready} onClick=${wipe}><${Icon} name="trash" />Apagar todos os dados<//></div>
+    </div>
+  </div>`;
+}
+
+// ------------------------------------------------------------ backup
+const LAST_BACKUP = "financi-ultimo-backup";
+const lastBackup = () => { try { return localStorage.getItem(LAST_BACKUP); } catch { return null; } };
+const COUNT_LABEL = { lancamentos: ["lançamento", "lançamentos"], contas: ["conta ou cartão", "contas e cartões"],
+  recorrencias: ["recorrência ou parcelamento", "recorrências e parcelamentos"], orcamentos: ["limite de orçamento", "limites de orçamento"],
+  metas: ["meta", "metas"], pessoas: ["pessoa", "pessoas"], categorias: ["categoria", "categorias"] };
+const describe = (c) => Object.entries(COUNT_LABEL).filter(([k]) => c?.[k]).map(([k, [one, many]]) => `${f.number(c[k]).replace(/,00$/, "")} ${c[k] === 1 ? one : many}`);
+
+/** Baixa o backup completo (o servidor manda compactado; o arquivo salvo é JSON). */
+export async function downloadBackup() {
+  const data = await api.get("/api/backup");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `financi-backup-${data.exported_at}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  try { localStorage.setItem(LAST_BACKUP, f.today()); } catch { /* navegação privada */ }
+  toast("Backup baixado");
+}
+
+const isGzip = async (file) => { const b = new Uint8Array(await file.slice(0, 2).arrayBuffer()); return b[0] === 0x1f && b[1] === 0x8b; };
+
+/** Lê o arquivo no aparelho para mostrar de quando é e o que tem antes de restaurar. */
+async function readBackup(file) {
+  let text;
+  if (await isGzip(file)) {
+    if (!("DecompressionStream" in window)) return { file, data: null };
+    text = await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  } else text = await file.text();
+  const data = JSON.parse(text);
+  if (data?.app !== "financi" || !data.tables) throw new Error("not-backup");
+  return { file, data };
+}
+
+/** O envio vai compactado (backups grandes passam do limite de upload do servidor). */
+async function compressed(file) {
+  if (await isGzip(file) || !("CompressionStream" in window)) return file;
+  return new Blob([await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()], { type: "application/gzip" });
+}
+
+export function Backup() {
+  const { data: now } = useData("/api/backup/counts");
+  const [picked, setPicked] = useState(null);
+  const [word, setWord] = useState("");
+  const input = useRef(null);
+  const [, rerender] = useState(0);
+  const last = lastBackup();
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      setPicked(await readBackup(file));
+      setWord("");
+    } catch {
+      setPicked(null);
+      toast("Este arquivo não é um backup do Financi");
+    }
+  };
+  const ready = word.trim().toUpperCase() === "RESTAURAR";
+  const restore = async () => {
+    if (!ready) return toast("Digite RESTAURAR para confirmar");
+    const form = new FormData();
+    form.append("file", await compressed(picked.file), "backup.json.gz");
+    form.append("confirmation", word.trim());
+    await api.post("/api/backup/restore", form);
+    toast("Backup restaurado");
+    setPicked(null);
+    changed();
+    location.hash = "#/inicio";
+  };
+  const download = async () => { await downloadBackup(); rerender((x) => x + 1); };
+  const when = picked?.data?.exported_at;
+  return html`<div class="stack" style="max-width:640px">
+    <div class="card stack">
+      <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot accent"><${Icon} name="download" /></span>
+        <div class="stack-sm"><h2>Baixar backup</h2><p class="muted small">Um arquivo com todos os seus dados: contas e cartões, lançamentos, faturas,
+          recorrências e parcelamentos, empréstimos, orçamentos, metas, categorias, regras e perfil. Guarde no computador ou na nuvem.</p></div></div>
+      ${now ? html`<p class="small">${describe(now).join(" · ") || "Nada cadastrado ainda."}</p>` : null}
+      <div class="row"><${AsyncButton} cls="btn primary" onClick=${download}><${Icon} name="download" />Baixar backup<//>
+        <span class="xs muted">${last ? `Último neste aparelho: ${f.dmy(last)}` : "Nenhum backup baixado neste aparelho"}</span></div>
+      <p class="xs muted">O acesso (senha e ${BIO_NAME}) não vai no arquivo. Guarde o backup em lugar seguro: ele tem todos os seus dados financeiros.</p>
+    </div>
+
+    <div class="card stack">
+      <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot"><${Icon} name="upload" /></span>
+        <div class="stack-sm"><h2>Restaurar um backup</h2><p class="muted small">Troca todos os dados atuais pelos do arquivo — para voltar a um ponto
+          anterior ou levar tudo para outra instalação do Financi.</p></div></div>
+      <input ref=${input} type="file" accept=".json,.gz,application/json,application/gzip" hidden onChange=${pick} />
+      ${!picked ? html`<div><button class="btn" onClick=${() => input.current?.click()}><${Icon} name="upload" />Escolher arquivo<//></div>`
+        : html`<div class="restore-preview stack-sm">
+          <b>${when ? `Backup de ${f.dmy(when)}` : picked.file.name}</b>
+          ${picked.data ? html`<span class="small muted">${describe(picked.data.counts).join(" · ") || "Backup vazio"}</span>` : null}
+          <p class="small warn">Os dados de agora${now ? ` (${describe(now).slice(0, 2).join(", ") || "nada"})` : ""} serão substituídos. Se quiser, baixe um backup deles antes.</p>
+          <${Field} label="Para confirmar, digite RESTAURAR"><input value=${word} autocomplete="off" autocapitalize="characters" spellcheck="false"
+            onInput=${(e) => setWord(e.target.value)} aria-label="Digite RESTAURAR" /><//>
+          <div class="row"><button class="btn" onClick=${() => setPicked(null)}>Cancelar</button>
+            <${AsyncButton} cls="btn primary" disabled=${!ready} onClick=${restore}>Restaurar este backup<//></div>
+        </div>`}
+    </div>
+  </div>`;
+}
 
 // ------------------------------------------------------------ pessoas
 export function People() {
@@ -56,7 +236,7 @@ export function People() {
     changed();
   };
   const rename = (p) => openSheet((close) => html`<${PersonForm} p=${p} close=${close} />`);
-  return html`<div class="stack" style="max-width:640px"><${Back} />
+  return html`<div class="stack" style="max-width:640px">
     <div class="card"><p class="small muted" style="margin-bottom:12px">Cada conta e cartão pode ter um titular. No topo, o filtro mostra tudo, só de uma pessoa ou só as contas conjuntas.</p>
       <div class="list">${people.map((p) => html`<${Item} key=${p.id} icon="user" title=${p.name} onClick=${() => rename(p)} />`)}</div>
       <div class="row nowrap" style="margin-top:12px"><input class="input" placeholder="Nome" value=${name} maxlength="80" onInput=${(e) => setName(e.target.value)}
@@ -81,7 +261,7 @@ export function Categories() {
   const { categories } = useStore();
   const [kind, setKind] = useState("despesa");
   const list = categories.filter((c) => c.kind === kind);
-  return html`<div class="stack" style="max-width:760px"><${Back} />
+  return html`<div class="stack" style="max-width:760px">
     <div class="row between"><${Seg} value=${kind} onChange=${setKind} options=${[["despesa", "Despesas"], ["receita", "Receitas"]]} />
       <button class="btn primary" onClick=${() => openCategory({ kind })}><${Icon} name="plus" />Nova categoria</button></div>
     <div class="card"><div class="list">${list.map((c) => html`<div key=${c.id}>
@@ -142,7 +322,7 @@ export function Rules() {
     changed();
   };
   const list = (data || []).filter((r) => (src === "padrao" ? r.source === "padrao" : r.source !== "padrao") && (!q || r.pattern.toLowerCase().includes(q.toLowerCase())));
-  return html`<div class="stack" style="max-width:860px"><${Back} />
+  return html`<div class="stack" style="max-width:860px">
     <div class="card small muted">Ao importar um extrato, cada lançamento recebe a categoria da primeira regra que combina com a descrição.
       Quando você corrige a categoria de um importado, o app cria uma regra para aquele estabelecimento. As suas têm prioridade sobre as padrão.</div>
     <div class="toolbar"><${Seg} value=${src} onChange=${setSrc} options=${[["minhas", "Suas"], ["padrao", "Padrão"]]} />
@@ -199,7 +379,7 @@ export function Access() {
     changed();
   };
   const out = async () => { if (await confirm({ title: "Sair deste aparelho?", ok: "Sair", message: "Para entrar de novo, vai precisar da senha." })) await logout(); };
-  return html`<div class="stack" style="max-width:640px"><${Back} />
+  return html`<div class="stack" style="max-width:640px">
     <div class="card stack-sm">
       ${on ? html`<p class="small muted">Este aparelho abre com ${BIO_NAME}. A senha continua valendo se a biometria falhar.</p>
           <div><${AsyncButton} onClick=${disable}>Desligar ${BIO_NAME} neste aparelho<//></div>`
@@ -257,7 +437,7 @@ export function Imports({ route }) {
     toast(`Importação desfeita (${f.plural(r.removed, "lançamento removido", "lançamentos removidos")})`);
     changed();
   };
-  return html`<div class="stack" style="max-width:860px"><${Back} />
+  return html`<div class="stack" style="max-width:860px">
     <div class="card stack">
       <div class="card-head" style="margin:0"><h3>Extrato ou fatura (OFX ou CSV)</h3></div>
       <label class=${`dropzone ${over ? "over" : ""}`} onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
@@ -426,7 +606,7 @@ export function Migration() {
   const labels = { lancamentos_criados: "Lançamentos criados", faturas: "Faturas", transferencias_ligadas: "Transferências ligadas", parcelas_futuras_cartao: "Parcelas futuras de cartão",
     recorrencias: "Recorrências", previstos_pendentes: "Previstos pendentes", previstos_pagos_a_mao: "Previstos pagos à mão", emprestimos: "Empréstimos",
     acoes_aplicadas: "Ações do Cockpit aplicadas", categorias_pai: "Categorias principais" };
-  return html`<div class="stack" style="max-width:760px"><${Back} />
+  return html`<div class="stack" style="max-width:760px">
     <div class="card stack-sm"><h3>Atualização dos dados</h3>
       <p class="small muted">${data.lancamentos_antes ? `Feita em ${f.dmy(data.executada_em)}. Nada foi apagado: as tabelas antigas ficaram guardadas no banco.`
         : `Banco criado em ${f.dmy(data.executada_em)}: não havia dados antigos para converter.`}</p>

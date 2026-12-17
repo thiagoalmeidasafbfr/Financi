@@ -1,15 +1,17 @@
-"""Cadastros: pessoas, contas, categorias e regras."""
+"""Cadastros: pessoas, contas, categorias e regras; perfil, avisos do sino, backup e apagar tudo."""
 from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..services import catalog, categorize, scope
+from ..services import backup, catalog, categorize, notifications, profile, reset, scope
 from .deps import commit, fresh, today
-from .schemas import AccountIn, CategoryIn, PersonIn, RuleIn
+from .imports import _read
+from .schemas import AccountIn, CategoryIn, PersonIn, ProfileIn, ResetIn, RuleIn
 
 router = APIRouter(prefix="/api", tags=["cadastros"])
 
@@ -120,3 +122,53 @@ def delete_rule(rid: int, db: Session = Depends(get_session)):
 @router.post("/rules/apply")
 def apply_rules(db: Session = Depends(get_session)):
     return commit(db, {"changed": categorize.reapply(db)})
+
+
+# ---------------------------------------------------------------- perfil e avisos
+@router.get("/profile")
+def get_profile(db: Session = Depends(get_session)):
+    return profile.get(db)
+
+
+@router.put("/profile")
+def put_profile(body: ProfileIn, db: Session = Depends(get_session)):
+    return commit(db, profile.update(db, body.data()))
+
+
+@router.get("/notifications", dependencies=[Depends(fresh)])
+def get_notifications(person: str | None = None, db: Session = Depends(get_session), day: date = Depends(today)):
+    """Os avisos do sino, calculados agora (o aparelho guarda quais já viu e quais dispensou)."""
+    return notifications.build(db, person, day)
+
+
+# ---------------------------------------------------------------- apagar a base inteira
+@router.get("/reset")
+def reset_preview(db: Session = Depends(get_session)):
+    """O que existe hoje e sairia ao apagar."""
+    return reset.counts(db)
+
+
+@router.post("/reset")
+def reset_all(body: ResetIn, db: Session = Depends(get_session)):
+    """Apaga todos os dados e cadastros (fica só o acesso). Pede a palavra de confirmação."""
+    return commit(db, {"removed": reset.wipe(db, body.confirmation)})
+
+
+# ---------------------------------------------------------------- backup
+@router.get("/backup")
+def download_backup(db: Session = Depends(get_session), day: date = Depends(today)):
+    """Todos os dados num arquivo JSON (vai compactado na rede; o navegador salva o JSON)."""
+    return JSONResponse(backup.export(db, day),
+                        headers={"Content-Disposition": f'attachment; filename="financi-backup-{day.isoformat()}.json"'})
+
+
+@router.get("/backup/counts")
+def backup_counts(db: Session = Depends(get_session)):
+    return backup.counts_now(db)
+
+
+@router.post("/backup/restore")
+async def restore_backup(file: UploadFile = File(...), confirmation: str = Form(""), db: Session = Depends(get_session)):
+    """Substitui todos os dados pelos do arquivo (JSON ou JSON compactado). Pede a palavra de confirmação."""
+    data = backup.parse(await _read(file))
+    return commit(db, {"restored": backup.restore(db, data, confirmation)})

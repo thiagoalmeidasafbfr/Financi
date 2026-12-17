@@ -82,7 +82,7 @@ def dashboard(db: Session, person, today: date) -> dict:
             "gasto_ate_hoje": -D(db.scalar(q3)), "gasto_mesmo_periodo_anterior": -D(db.scalar(q2)),
         },
         "historico": history,
-        "categorias": reports.categories(db, person, m0, me)["rows"][:6],
+        "categorias": reports.categories(db, person, m0, me, until=today)["rows"][:6],
         "contas": [{"id": a.id, "name": a.name, "kind": a.kind, "institution": a.institution, "owner_id": a.owner_id,
                     "balance": bal[a.id]} for a in accs if not a.is_card],
         "cartoes": [{"account_id": c["account_id"], "name": c["name"], "current": c["current"], "to_pay": c["to_pay"],
@@ -91,4 +91,5 @@ def dashboard(db: Session, person, today: date) -> dict:
         "faturas_proximas": [{**i, "card": names.get(i["account_id"])} for i in sorted(invoices_soon, key=lambda i: i["due_date"])],
         "atrasados": overdue, "revisar": review,
         "orcamento": budget,
+        "alertas_orcamento": budgets.alerts(db, m0, person, today),
     }

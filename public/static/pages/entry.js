@@ -1,13 +1,16 @@
 // O formulário único do "+": despesa, receita ou transferência; repetir ou parcelar; editar e excluir
 // (em recorrências e parcelamentos pergunta se vale só para este, este e os próximos, ou todos).
+// Um lançamento novo também pode começar falando ("gastei 45 no mercado") ou pela foto do recibo (com IA).
 import { html, useEffect, useMemo, useRef, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
+import { parseSpoken } from "../lib/spoken.js";
 import { changed, getState, openSheet, toast } from "../lib/store.js";
 import {
   AccountSelect, AsyncButton, Badge, CategorySelect, Field, Icon, MoneyInput, Seg, Sheet, StatusBadge, Switch,
   categoryLabel, chooseScope, confirm,
 } from "../ui/components.js";
+import { canListen, listen } from "../ui/voice.js";
 
 const KINDS = [["despesa", "Despesa"], ["receita", "Receita"], ["transferencia", "Transferência"]];
 
@@ -19,6 +22,27 @@ export const openEntry = ({ tx = null, defaults = {} } = {}) =>
 export async function editTransaction(id) {
   const tx = await api.get(`/api/transactions/${id}`);
   return openEntry({ tx });
+}
+
+/** Foto → JPEG de até 1600 px (recibos de celular chegam com vários MB; o servidor aceita até 4 MB). */
+async function shrinkImage(file, max = 1600) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Não foi possível abrir esta imagem"));
+      i.src = url;
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function initial(tx, defaults) {
@@ -56,6 +80,11 @@ function EntryForm({ tx, defaults, close }) {
   const transfer = v.kind === "transferencia";
   const toCard = transfer && accounts.find((a) => a.id === v.to_account_id)?.kind === "cartao";
   const estorno = editing && tx.kind === "despesa" && Number(tx.amount) > 0;
+  const { status } = getState();
+  const [capture, setCapture] = useState(null); // voz ou foto: { mode, text, listening, busy, done, error }
+  const mic = useRef(null);
+  const fileRef = useRef(null);
+  useEffect(() => () => mic.current?.stop(), []);
 
   // conta e categorias mais usadas (para um lançamento novo)
   useEffect(() => {
@@ -94,6 +123,57 @@ function EntryForm({ tx, defaults, close }) {
     put(patch);
   };
   const setDate = (date) => put({ date, ...(editing ? {} : { paid: date <= f.today() }) });
+
+  // campos vindos da voz ou do recibo: a pessoa confere e salva
+  function fill(got) {
+    setManualCategory(!!got.category_id);
+    setV((s) => {
+      const patch = {};
+      if (got.kind && got.kind !== s.kind) {
+        patch.kind = got.kind;
+        patch.category_id = null;
+        if (s.kind === "transferencia") patch.to_account_id = null;
+        if (got.kind === "transferencia" && accounts.find((a) => a.id === s.account_id)?.kind === "cartao") patch.account_id = null;
+      }
+      if (got.amount) patch.amount = got.amount;
+      if (got.description) patch.description = got.description;
+      if (got.date) { patch.date = got.date; patch.paid = got.date <= f.today(); }
+      if (got.installments) { patch.mode = "parcelar"; patch.installments = got.installments; }
+      if (got.category_id) patch.category_id = got.category_id;
+      return { ...s, ...patch };
+    });
+  }
+  async function speak() {
+    if (mic.current) { mic.current.stop(); return; }
+    setCapture({ mode: "voz", listening: true, text: "" });
+    try {
+      mic.current = listen({ onText: (text) => setCapture({ mode: "voz", listening: true, text }) });
+      const said = await mic.current.done;
+      mic.current = null;
+      if (!said) { setCapture({ mode: "voz", error: "Não ouvi nada. Toque em Falar e tente de novo." }); return; }
+      fill(parseSpoken(said));
+      setCapture({ mode: "voz", done: true, text: said });
+    } catch (e) {
+      mic.current = null;
+      setCapture({ mode: "voz", error: e.message });
+    }
+  }
+  async function readPhoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setCapture({ mode: "foto", busy: true });
+    try {
+      const form = new FormData();
+      form.append("file", await shrinkImage(file), "recibo.jpg");
+      const got = await api.post("/api/receipt", form, { quiet: true });
+      fill(got);
+      setCapture({ mode: "foto", done: true });
+    } catch (err) {
+      setCapture({ mode: "foto", error: err.message || "Não foi possível ler a foto" });
+    }
+  }
+  const canPhoto = !!status?.ai;
 
   const per = v.mode === "parcelar" && v.amount && v.installments >= 2 ? v.amount / v.installments : null;
   const invoiceOptions = (invoices || []).filter((i) => i.status !== "paga" || i.id === v.invoice_id).slice().reverse()
@@ -190,6 +270,20 @@ function EntryForm({ tx, defaults, close }) {
       ${editing ? html`<div class="row">${seriesInfo ? html`<${Badge} tone="accent">${seriesInfo}<//>` : null}
         <${StatusBadge} status=${tx.status} />${tx.import_id ? html`<${Badge}>do extrato<//>` : null}${estorno ? html`<${Badge} tone="pos">estorno<//>` : null}
         ${tx.invoice_month ? html`<${Badge}>fatura ${f.monthShort(tx.invoice_month)}<//>` : null}</div>` : null}
+      ${!editing && (canListen() || canPhoto) ? html`<div class="capture">
+          ${canListen() ? html`<button type="button" class=${`capture-btn ${capture?.listening ? "on" : ""}`} onClick=${speak}>
+            <${Icon} name="mic" />${capture?.listening ? "Ouvindo… toque para parar" : "Falar"}</button>` : null}
+          ${canPhoto ? html`<button type="button" class="capture-btn" disabled=${!!capture?.busy} onClick=${() => fileRef.current?.click()}>
+            <${Icon} name="camera" />Foto do recibo</button>
+            <input ref=${fileRef} type="file" accept="image/*" hidden onChange=${readPhoto} />` : null}
+        </div>
+        ${capture ? html`<div class=${`capture-note ${capture.error ? "neg" : ""}`} role="status">
+          ${capture.busy ? html`<span class="spinner sm"></span><span>Lendo o recibo…</span>`
+            : capture.error ? html`<${Icon} name="alert" /><span>${capture.error}</span>`
+            : capture.listening ? html`<${Icon} name="mic" /><span>${capture.text ? `“${capture.text}”` : "Diga algo como “gastei 45 reais no mercado” ou “recebi 3 mil de salário”."}</span>`
+            : capture.mode === "voz" ? html`<${Icon} name="check" /><span>Ouvi “${capture.text}”. Confira os campos e salve.</span>`
+            : html`<${Icon} name="check" /><span>Campos preenchidos pela foto. Confira antes de salvar.</span>`}
+        </div>` : null}` : null}
       <${Seg} full value=${v.kind} options=${KINDS} onChange=${setKind} />
       <${Field} label=${v.mode === "parcelar" ? "Valor total" : "Valor"}>
         <${MoneyInput} big autofocus=${!editing} value=${v.amount} onInput=${(amount) => put({ amount })} aria-label="Valor" />

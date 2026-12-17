@@ -60,24 +60,33 @@ def summary(db: Session, person, start: date, end: date, by: str = "month") -> d
             "average": {"receitas": D(rec / n), "despesas": D(desp / n), "resultado": D((rec - desp) / n)}}
 
 
-def categories(db: Session, person, start: date, end: date, kind: str = "despesa") -> dict:
-    """Total por categoria principal (com as subcategorias) e comparação com o período anterior de mesmo tamanho."""
+def categories(db: Session, person, start: date, end: date, kind: str = "despesa", until: date | None = None) -> dict:
+    """Total por categoria principal (com as subcategorias) e comparação com o período anterior de mesmo tamanho.
+
+    Com `until` dentro de um mês em andamento, a comparação é justa: até esse dia (to_date) contra o mês anterior até o
+    mesmo dia (previous). O total continua sendo o do mês inteiro, com o que já está agendado.
+    """
     ids = scope.account_ids(db, person)
     cats = scope.categories(db)
     months = dates.months_between(start, end) + 1
     prev_start = dates.add_months(dates.month_start(start), -months)
     prev_end = dates.month_end(dates.add_months(dates.month_start(start), -1))
+    partial = until is not None and months == 1 and start <= until < end
+    if partial:
+        prev_end = dates.day_in_month(prev_start, until.day)
     now = budgets.spent_by_category(db, start, end, ids, kind)
+    to_date = budgets.spent_by_category(db, start, until, ids, kind) if partial else now
     before = budgets.spent_by_category(db, prev_start, prev_end, ids, kind)
     rows: dict[int | None, dict] = {}
-    for source, field in ((now, "total"), (before, "previous")):
+    for source, field in ((now, "total"), (to_date, "to_date"), (before, "previous")):
         for cid, v in source.items():
             top = scope.top_level(cats, cid)
             r = rows.setdefault(top, {"category_id": top, "name": cats[top].name if top in cats else "Sem categoria",
-                                      "total": ZERO, "previous": ZERO, "children": {}})
+                                      "total": ZERO, "to_date": ZERO, "previous": ZERO, "children": {}})
             r[field] += v
             if cid is not None and cid != top:
-                ch = r["children"].setdefault(cid, {"category_id": cid, "name": cats[cid].name, "total": ZERO, "previous": ZERO})
+                ch = r["children"].setdefault(cid, {"category_id": cid, "name": cats[cid].name, "total": ZERO, "to_date": ZERO,
+                                                    "previous": ZERO})
                 ch[field] += v
     total = sum((r["total"] for r in rows.values()), ZERO)
     out = []
@@ -90,6 +99,7 @@ def categories(db: Session, person, start: date, end: date, kind: str = "despesa
         out.append(r)
     out.sort(key=lambda r: -r["total"])
     return {"kind": kind, "start": start, "end": end, "total": total, "previous_total": sum((r["previous"] for r in out), ZERO),
+            "to_date_total": sum((r["to_date"] for r in out), ZERO), "partial": partial,
             "previous_start": prev_start, "previous_end": prev_end, "rows": out}
 
 

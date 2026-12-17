@@ -14,6 +14,7 @@ const state = {
   people: [],
   accounts: [],
   categories: [],
+  profile: null,
   person: read(PERSON_KEY) || "all",
   version: 0,
   sheets: [],
@@ -38,11 +39,11 @@ export function useStore() {
 }
 
 export async function loadBase() {
-  const [status, people, accounts, categories] = await Promise.all([
-    api.get("/api/status"), api.get("/api/people"), api.get("/api/accounts"), api.get("/api/categories"),
+  const [status, people, accounts, categories, profile] = await Promise.all([
+    api.get("/api/status"), api.get("/api/people"), api.get("/api/accounts"), api.get("/api/categories"), api.get("/api/profile"),
   ]);
   const valid = state.person === "all" || state.person === "conjunto" || people.some((p) => String(p.id) === state.person);
-  set({ status, people, accounts, categories, ready: true, person: valid ? state.person : "all" });
+  set({ status, people, accounts, categories, profile, ready: true, person: valid ? state.person : "all" });
 }
 
 /** Depois de gravar: atualiza os dados de apoio e faz as telas abertas buscarem de novo. */

@@ -168,3 +168,25 @@ Decisões aprovadas como propostas. Ajustes feitos durante a reconstrução:
 
 Testes: 77 do backend (cálculos, importação de OFX, CSV e planilha, migração, API), que passam em SQLite e em
 PostgreSQL, e 13 de interface em navegador (`tests/e2e`, Playwright), no computador e no celular.
+
+## 11. Revisão visual e edição em tabela (depois da entrega)
+
+Pedido: o visual da reconstrução ficou pior que o anterior; apagar a base inteira; excluir e editar fácil, como numa
+tabela (ex.: aluguel de R$ 1.300 todo mês que muda num mês específico). Depois, seguir o estilo de um estudo de
+caso de app de finanças pessoais (GROH, de Avelina Shadrina, no Behance) — só o visual e as funções reais: sem o
+nome, o mascote, as ilustrações e os textos do projeto, e sem telas que não fazem nada.
+
+- **Visual**: tipografia Khand (números e títulos) e Hind (texto), navy/roxo/verde-limão/laranja, cartões sem borda,
+  botões em pílula, barra flutuante com o **+** no meio, cartão escuro do saldo, anel nas metas, medidor em
+  meia-lua no orçamento, blocos coloridos e rosca nos relatórios. Claro e escuro. Calma em vez de alarme.
+- **Mês a mês** (primeira aba do Planejamento): a planilha dos próximos 6 ou 12 meses, editável por célula — só
+  aquele mês, dali em diante, excluir o mês, encerrar a série, marcar pago, lançar numa célula vazia. Os valores
+  seguem as regras do livro-caixa (`ledger.update`/`delete` com alcance), e o saldo previsto é o da Projeção.
+- **Excluir**: lixeira na linha, **Selecionar** vários e excluir (`POST /api/transactions/bulk-delete`).
+- **Apagar todos os dados** (`GET/POST /api/reset`): mostra o que existe e só apaga com a palavra APAGAR.
+- **Aviso a 75%** do limite da categoria no Início (com Dispensar) e no Orçamento (`dashboard.alertas_orcamento`).
+- **Plano da meta**: opções de quanto guardar por mês e o prazo que cada uma dá, comparadas com a média do que sobrou
+  nos últimos 3 meses (`GET /api/goals/capacity`).
+
+Testes: 84 do backend (passam em SQLite e em PostgreSQL) e 17 de interface em navegador, incluindo o aluguel
+alterado no Mês a mês, excluir vários, o aviso a 75%, a meta com plano e apagar todos os dados.

@@ -89,6 +89,30 @@ class PayIn(In):
     amount: Positive | None = None
 
 
+class BulkIds(In):
+    ids: Annotated[list[int], Field(min_length=1, max_length=2000)]
+
+
+class ResetIn(In):
+    confirmation: Annotated[str, Field(max_length=20)]
+
+
+class ChatMessage(In):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, Field(max_length=4000)]
+
+
+class ChatIn(In):
+    messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=60)]
+    person: str | None = None
+
+
+class ProfileIn(In):
+    name: Annotated[str, Field(max_length=40)] | None = None
+    avisos: dict[str, bool] | None = None
+    ocultar_primeiros_passos: bool | None = None
+
+
 class BulkCategory(In):
     ids: Annotated[list[int], Field(min_length=1, max_length=2000)]
     category_id: int | None = None

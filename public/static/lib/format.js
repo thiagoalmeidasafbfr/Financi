@@ -16,12 +16,13 @@ export const delta = (now, before) => {
   return (Number(now) - Number(before)) / Math.abs(Number(before));
 };
 
-/** "1.234,56", "1234,56" ou "1234.56" → 1234.56 (null se vazio ou inválido). */
+/** "1.234,56", "1234,56", "1234.56" ou "1.700" → número (null se vazio ou inválido). */
 export function parseMoney(text) {
   if (text === null || text === undefined) return null;
   let s = String(text).trim().replace(/[R$\s]/g, "");
   if (!s) return null;
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); // "1.700" é mil e setecentos, não 1,7
   const n = Number(s);
   return isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
@@ -52,6 +53,9 @@ export function dayLabel(s) {
   const base = `${WEEK[d.getDay()]} ${d.getDate()} de ${MONTHS[d.getMonth()].slice(0, 3)}`;
   return s.slice(0, 4) === t.slice(0, 4) ? base : `${base} de ${s.slice(0, 4)}`;
 }
+const WEEKDAY = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+/** "quinta-feira, 17 de dezembro" (linha de data do topo). */
+export const longDate = (s) => { const d = parse(s); return `${WEEKDAY[d.getDay()]}, ${d.getDate()} de ${MONTHS[d.getMonth()]}`; };
 /** "em 3 dias", "hoje", "há 2 dias" (vencimentos). */
 export function relative(s) {
   const days = Math.round((parse(s) - parse(today())) / 86400000);
