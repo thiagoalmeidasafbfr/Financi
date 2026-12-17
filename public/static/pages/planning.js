@@ -9,6 +9,7 @@ import {
   AccountSelect, AsyncButton, Badge, BudgetAlert, CategorySelect, Empty, ErrorBox, Field, Gauge, Icon, Item, Loading, MoneyInput, MonthNav, Progress, Ring,
   Seg, Sheet, Switch, Tabs, categoryLabel, confirm,
 } from "../ui/components.js";
+import { LessonHint } from "../ui/lessonhint.js";
 
 export const PLAN_TABS = [["#/planejamento", "Mês a mês"], ["#/planejamento/orcamento", "Orçamento"], ["#/planejamento/compromissos", "Recorrentes e parcelas"], ["#/planejamento/metas", "Metas"]];
 
@@ -70,6 +71,7 @@ export function Budget({ route }) {
         end=${html`<span class="money">${f.money(r.spent)}</span>`} onClick=${() => openLimit(r, month)} />`)}</div>
       ${free.length > active.length ? html`<button class="link small" style="margin-top:10px" onClick=${() => setAllFree(!allFree)}>
         ${allFree ? "Mostrar só as que tiveram gasto" : `Mostrar mais ${f.plural(free.length - active.length, "categoria sem gasto", "categorias sem gasto")}`}</button>` : null}</div>` : null}
+    <${LessonHint} id=${budgeted.length ? "regra-50-30-20" : "montar-orcamento"} />
   </div>`;
 }
 
@@ -161,6 +163,7 @@ export function Commitments({ route }) {
       ${data.reliefs.map((r) => html`<${Item} key=${r.series_id} icon="check" tone="pos" title=${r.label}
         desc=${`última ${r.kind === "parcelado" || r.kind === "emprestimo" ? "parcela" : "ocorrência"} em ${f.dmy(r.last)}`}
         end=${html`<span class="money pos">libera ${f.money(r.amount)}/mês</span>`} endSub=${`a partir de ${f.monthShort(r.from_month)}`} />`)}</div></div>` : null}
+    <${LessonHint} id=${view === "recorrente" ? "gastos-invisiveis" : "parcelado-sem-juros"} />
   </div>`;
 }
 
@@ -269,6 +272,7 @@ export function Goals() {
         ${active.length ? html`<div class="grid cols-2">${active.map((g) => html`<${GoalCard} key=${g.id} g=${g} />`)}</div>` : null}
         ${done.length ? html`<h2 class="section-title"><span>Concluídas e pausadas</span></h2>
           <div class="grid cols-2">${done.map((g) => html`<${GoalCard} key=${g.id} g=${g} />`)}</div>` : null}`}
+    ${data ? html`<${LessonHint} id=${data.some((g) => /reserva/i.test(g.name)) ? "metas-em-passos" : "reserva-de-emergencia"} />` : null}
   </div>`;
 }
 
@@ -332,15 +336,15 @@ function ContributionForm({ g, close }) {
     </div><//>`;
 }
 
-export const openGoalForm = (g = null) => openSheet((close) => html`<${GoalForm} g=${g} close=${close} />`);
+export const openGoalForm = (g = null, preset = {}) => openSheet((close) => html`<${GoalForm} g=${g} preset=${preset} close=${close} />`);
 
 /** Meses inteiros até a data (a mesma conta do servidor: dias ÷ 30,44, no mínimo 1). */
 const monthsUntil = (iso) => Math.max(1, Math.round((f.parse(iso) - f.parse(f.today())) / 86400000 / 30.44));
 const PLAN_MONTHS = [6, 12, 24];
 
-function GoalForm({ g, close }) {
+function GoalForm({ g, preset = {}, close }) {
   const { accounts } = useStore();
-  const [v, setV] = useState({ name: g?.name || "", target: g ? Number(g.target) : null, target_date: g?.target_date || "", account_id: g?.account_id ?? null,
+  const [v, setV] = useState({ name: g?.name || preset.name || "", target: g ? Number(g.target) : null, target_date: g?.target_date || "", account_id: g?.account_id ?? null,
     notes: g?.notes || "", active: g ? g.active : true, linked: !!g?.account_id });
   const { data: cap } = useData("/api/goals/capacity");
   const put = (p) => setV((s) => ({ ...s, ...p }));

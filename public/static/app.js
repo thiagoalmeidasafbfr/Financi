@@ -8,6 +8,7 @@ import { AccountDetail, AccountsList } from "./pages/accounts.js";
 import { CardDetail, CardsList } from "./pages/cards.js";
 import { openEntry } from "./pages/entry.js";
 import { Home } from "./pages/home.js";
+import { Learn, Lesson } from "./pages/learn.js";
 import { Loans } from "./pages/loans.js";
 import { Lock } from "./pages/login.js";
 import { MonthGrid } from "./pages/monthgrid.js";
@@ -25,6 +26,7 @@ const NAV = [
   ["contas", "Contas", "wallet"],
   ["planejamento", "Planejamento", "target"],
   ["relatorios", "Relatórios", "chart"],
+  ["aprender", "Aprender", "book"],
 ];
 const TABS = [["inicio", "Início", "home"], ["lancamentos", "Lançamentos", "list"], null, ["planejamento", "Planejar", "target"], ["relatorios", "Relatórios", "chart"]];
 
@@ -47,6 +49,9 @@ function screen(route, accounts) {
       if (sub === "metas") return ["Planejamento", html`<${Goals} route=${route} />`];
       return ["Planejamento", html`<${MonthGrid} route=${route} />`];
     case "relatorios": return ["Relatórios", html`<${Reports} route=${route} />`];
+    case "aprender":
+      if (sub) return ["Aprender", html`<${Lesson} id=${sub} />`, "#/aprender"];
+      return ["Aprender", html`<${Learn} />`];
     case "ajustes":
       if (sub === "importar") return ["Importar", html`<${Imports} route=${route} />`, "#/ajustes"];
       if (sub === "categorias") return ["Categorias", html`<${Categories} />`, "#/ajustes"];
@@ -104,7 +109,7 @@ function App() {
           ${sub ? html`<span class="sub">${sub}</span>` : null}
         </div>
         <div class="top-actions">
-          ${area === "ajustes" ? null : html`<${PersonSelect} />`}
+          ${area === "ajustes" || area === "aprender" ? null : html`<${PersonSelect} />`}
           ${ready ? html`<${Bell} />` : null}
           ${area === "ajustes" ? null : html`<a class="icon-btn mobile-only" href="#/ajustes" aria-label="Ajustes"><${Icon} name="settings" /></a>`}
         </div>

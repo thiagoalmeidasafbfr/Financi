@@ -9,6 +9,7 @@ import { BudgetAlert, Delta, Empty, ErrorBox, Icon, Item, KIND_ICON, Loading, Mo
 import { TxRow } from "../ui/txlist.js";
 import { openAccountForm } from "./accounts.js";
 import { openEntry } from "./entry.js";
+import { openAssistant } from "./assistant.js";
 import { InsightCard } from "./insights.js";
 import { openGoalForm } from "./planning.js";
 
@@ -38,10 +39,12 @@ function FirstSteps({ profile }) {
 function HomeInsights({ person }) {
   const { data } = useData(withPerson("/api/reports/insights?period=mes", person));
   const list = (data?.insights || []).filter((i) => i.kind !== "vazio" && i.kind !== "maior_gasto").slice(0, 2);
+  const { status } = useStore();
   if (!list.length) return null;
   return html`<div class="card">
     <div class="card-head"><h3>Insights do mês</h3><a class="see-all" href="#/relatorios">Ver todos<${Icon} name="right" /></a></div>
     <div class="insights">${list.map((i) => html`<${InsightCard} key=${i.kind} i=${i} data=${data} compact=${true} />`)}</div>
+    ${status?.ai ? html`<button class="ask-row" onClick=${() => openAssistant()}><${Icon} name="chat" /><span class="grow">Tem uma dúvida sobre o seu dinheiro? Pergunte ao assistente</span><${Icon} name="right" /></button>` : null}
   </div>`;
 }
 
@@ -70,7 +73,7 @@ export function Home() {
           <button onClick=${() => openEntry()}><span class="circle"><${Icon} name="plus" /></span>Lançar</button>
           <a href="#/planejamento/orcamento"><span class="circle"><${Icon} name="target" /></span>Orçamento</a>
           <button onClick=${() => openGoalForm()}><span class="circle"><${Icon} name="flag" /></span>Meta</button>
-          <a href="#/contas"><span class="circle"><${Icon} name="wallet" /></span>Contas</a>
+          <a href="#/aprender"><span class="circle"><${Icon} name="book" /></span>Aprender</a>
         </div>
         <${NextStep} d=${d} goals=${goals} overdueInvoices=${overdueInvoices} profile=${profile} />
       </div>

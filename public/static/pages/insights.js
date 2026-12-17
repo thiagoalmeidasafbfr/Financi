@@ -6,10 +6,15 @@ import * as f from "../lib/format.js";
 import { useData, useStore, withPerson } from "../lib/store.js";
 import { Bars, Donut, MiniBars } from "../ui/charts.js";
 import { Delta, Empty, ErrorBox, Icon, Loading, Progress, Seg } from "../ui/components.js";
+import { lessonById } from "../lib/lessons.js";
+import { openAssistant } from "./assistant.js";
 import { editTransaction, openEntry } from "./entry.js";
 
 const PERIODS = [["semana", "Semana"], ["mes", "Mês"], ["ano", "Ano"]];
 const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+// a lição que explica cada tipo de insight ("por que isso importa")
+const LESSON = { subiu: "montar-orcamento", maior: "para-onde-vai", poupanca: "pague-se-primeiro", fim_de_semana: "compras-por-impulso",
+  recorrentes: "gastos-invisiveis" };
 const ICON = { subiu: "in", caiu: "out", maior: "chart", poupanca: "piggy", fim_de_semana: "calendar", recorrentes: "repeat", maior_gasto: "tag", vazio: "sparkle" };
 
 /** Para onde leva cada insight (uma ação por vez). */
@@ -26,10 +31,12 @@ function action(i, data) {
 
 export function InsightCard({ i, data, compact }) {
   const a = action(i, data);
+  const lesson = i.tone === "warn" && i.kind === "poupanca" ? lessonById("montar-orcamento") : lessonById(LESSON[i.kind]);
   return html`<article class=${`insight ${i.tone || ""} ${compact ? "compact" : ""}`}>
     <span class="ic"><${Icon} name=${ICON[i.kind] || "sparkle"} /></span>
     <div class="body"><h4>${i.title}</h4><p>${i.text}</p>
-      ${a ? (a.href ? html`<a class="link" href=${a.href}>${a.label}</a>` : html`<button class="link" onClick=${a.onClick}>${a.label}</button>`) : null}</div>
+      <div class="links">${a ? (a.href ? html`<a class="link" href=${a.href}>${a.label}</a>` : html`<button class="link" onClick=${a.onClick}>${a.label}</button>`) : null}
+        ${lesson && !compact ? html`<a class="why" href=${`#/aprender/${lesson.id}`}><${Icon} name="book" />Por que isso importa</a>` : null}</div></div>
   </article>`;
 }
 
@@ -43,7 +50,7 @@ const VsPrevious = ({ data, field, prev }) => html`<span class="tile-sub">${data
   ? `${f.money(data.to_date[field])} até hoje · ${prev}: ${f.money(data.previous[field])}` : `${prev}: ${f.money(data.previous[field])}`}</span>`;
 
 export function Overview({ q, set }) {
-  const { person } = useStore();
+  const { person, status } = useStore();
   const period = PERIODS.some(([p]) => p === q.per) ? q.per : "mes";
   const ref = q.ref || f.today();
   const { data, error } = useData(withPerson(`/api/reports/insights${qs({ period, date: ref })}`, person));
@@ -68,7 +75,8 @@ export function Overview({ q, set }) {
     </div>
 
     <section class="stack-sm" aria-label="Insights">
-      <div class="section-head"><h3>O que mudou</h3><span class="small muted">comparado com ${prevLabel}</span></div>
+      <div class="section-head"><h3>O que mudou</h3><span class="small muted grow">comparado com ${prevLabel}</span>
+        ${status?.ai ? html`<button class="btn sm ghost" onClick=${() => openAssistant(`Me explique o que mudou no meu dinheiro em ${data.label} e o que eu posso fazer.`)}><${Icon} name="chat" />Perguntar</button>` : null}</div>
       <div class="insights">${data.insights.map((i) => html`<${InsightCard} key=${i.kind} i=${i} data=${data} />`)}</div>
     </section>
 

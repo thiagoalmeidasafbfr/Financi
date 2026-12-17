@@ -7,6 +7,7 @@ import { changed, getState, openSheet, personName, toast, useData, useStore, wit
 import {
   AccountSelect, AsyncButton, Badge, Empty, ErrorBox, Field, Icon, Loading, MoneyInput, Progress, Sheet, Switch, Tabs,
 } from "../ui/components.js";
+import { LessonHint } from "../ui/lessonhint.js";
 import { TxGroups } from "../ui/txlist.js";
 import { AREA_TABS, openAccountForm } from "./accounts.js";
 import { openEntry } from "./entry.js";
@@ -28,6 +29,7 @@ export function CardsList() {
     ${!data.length ? html`<div class="card"><${Empty} icon="card" title="Nenhum cartão">Cadastre o cartão com limite, dia de fechamento e de vencimento:
       as compras vão sozinhas para a fatura certa.<//></div>` : null}
     <div class="grid cols-2">${data.map((c) => html`<${CardTile} key=${c.account_id} c=${c} />`)}</div>
+    <${LessonHint} id=${owed ? "rotativo-e-minimo" : "fatura-do-cartao"} />
   </div>`;
 }
 

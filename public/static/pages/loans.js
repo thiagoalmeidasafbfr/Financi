@@ -6,6 +6,7 @@ import { changed, openSheet, toast, useData, useStore, withPerson } from "../lib
 import {
   AccountSelect, AsyncButton, Badge, CategorySelect, Empty, ErrorBox, Field, Icon, Kpi, Loading, MoneyInput, Progress, Seg, Sheet, Switch, Tabs, confirm,
 } from "../ui/components.js";
+import { LessonHint } from "../ui/lessonhint.js";
 import { AREA_TABS } from "./accounts.js";
 
 export function Loans() {
@@ -36,6 +37,7 @@ export function Loans() {
       <ol class="stack-sm" style="margin:0;padding-left:20px">${ranked.map((l) => html`<li><b>${l.name}</b> <span class="muted small">· ${f.number(l.monthly_rate)}% a.m. · saldo ${f.money(l.balance)}</span></li>`)}</ol>
     </div>` : null}
     ${done.length ? html`<div class="card"><div class="card-head"><h3>Encerrados</h3></div><div class="list">${done.map((l) => html`<${LoanRow} key=${l.id} l=${l} />`)}</div></div>` : null}
+    <${LessonHint} id="avalanche-ou-bola-de-neve" why="Qual dívida pagar primeiro" />
   </div>`;
 }
 
