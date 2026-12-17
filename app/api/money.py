@@ -11,7 +11,7 @@ from ..core import dates
 from ..core.errors import Invalid, NotFound
 from ..db import get_session
 from ..models import Series
-from ..services import budgets, cards, catalog, dashboard, goals, grid, ledger, loans, planning, reports, scope, series
+from ..services import budgets, cards, catalog, dashboard, goals, grid, insights, ledger, loans, planning, reports, scope, series
 from .deps import commit, fresh, today
 from .schemas import BudgetIn, ContributionIn, GoalIn, InvoicePay, LoanIn, PayoffIn, SeriesEnd, SeriesPatch
 
@@ -218,6 +218,12 @@ def _period(start: date | None, end: date | None, day: date, months: int) -> tup
     if start > end:
         raise Invalid("O início do período é depois do fim")
     return start, end
+
+
+@router.get("/reports/insights")
+def report_insights(period: str = "mes", date_: date | None = Query(None, alias="date"), person: str | None = None,
+                    db: Session = Depends(get_session), day: date = Depends(today)):
+    return insights.overview(db, person, period, date_ or day, day)
 
 
 @router.get("/reports/summary")

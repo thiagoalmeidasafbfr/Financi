@@ -43,8 +43,8 @@ function ticks(lo, hi, n = 3) {
  * Barras lado a lado por período.
  * rows: [{ label, values: [a, b] }], series: [{ name, cls }]
  */
-export function Bars({ rows, series, height = 180, onSelect, selected }) {
-  const [sel, setSel] = useState(rows.length - 1);
+export function Bars({ rows, series, height = 180, onSelect, selected, initial }) {
+  const [sel, setSel] = useState(initial ?? rows.length - 1);
   const [ref, W] = useWidth();
   const current = selected ?? sel;
   const H = height;

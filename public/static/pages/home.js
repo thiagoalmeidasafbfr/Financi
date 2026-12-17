@@ -8,7 +8,19 @@ import { BudgetAlert, Delta, Empty, ErrorBox, Icon, Item, KIND_ICON, Loading, Mo
 import { TxRow } from "../ui/txlist.js";
 import { openAccountForm } from "./accounts.js";
 import { openEntry } from "./entry.js";
+import { InsightCard } from "./insights.js";
 import { openGoalForm } from "./planning.js";
+
+/** Os dois insights mais fortes do mês, em frases simples (o resto fica em Relatórios > Visão geral). */
+function HomeInsights({ person }) {
+  const { data } = useData(withPerson("/api/reports/insights?period=mes", person));
+  const list = (data?.insights || []).filter((i) => i.kind !== "vazio" && i.kind !== "maior_gasto").slice(0, 2);
+  if (!list.length) return null;
+  return html`<div class="card">
+    <div class="card-head"><h3>Insights do mês</h3><a class="see-all" href="#/relatorios">Ver todos<${Icon} name="right" /></a></div>
+    <div class="insights">${list.map((i) => html`<${InsightCard} key=${i.kind} i=${i} data=${data} compact=${true} />`)}</div>
+  </div>`;
+}
 
 const HIDE_KEY = "financi-ocultar-valores";
 const DISMISS_KEY = "financi-alertas-dispensados";
@@ -41,6 +53,7 @@ export function Home() {
       </div>
     </div>
     <${Notices} d=${d} overdueInvoices=${overdueInvoices} />
+    <${HomeInsights} person=${person} />
 
     <div class="grid cols-2">
       <${BudgetCard} b=${d.orcamento} today=${d.today} />
@@ -80,9 +93,10 @@ export function Home() {
         <${Pace} c=${c} m=${m} />
       </div>
       <div class="card">
-        <div class="card-head"><h3>Para onde foi</h3><a class="see-all" href="#/relatorios?view=categorias">Categorias<${Icon} name="right" /></a></div>
+        <div class="card-head"><div><h3>Para onde foi</h3><span class="xs muted">variação até hoje contra o mesmo ponto do mês passado</span></div>
+          <a class="see-all" href="#/relatorios?view=categorias">Categorias<${Icon} name="right" /></a></div>
         ${d.categorias.length ? d.categorias.map((r) => html`<div class="catbar">
-            <span class="ellipsis">${r.name}</span><span class="row nowrap"><${Delta} now=${r.total} before=${r.previous} inverse /><b class="money">${f.money(r.total)}</b></span>
+            <span class="ellipsis">${r.name}</span><span class="row nowrap"><${Delta} now=${r.to_date} before=${r.previous} inverse /><b class="money">${f.money(r.total)}</b></span>
             <${Progress} value=${r.total} max=${d.categorias[0].total} tone="goal" /></div>`)
           : html`<${Empty} icon="chart">Sem despesas neste mês.<//>`}
       </div>

@@ -1,4 +1,4 @@
-// Relatórios: receitas × despesas (mensal ou anual), por categoria, evolução do saldo e projeção. Exporta CSV.
+// Relatórios: visão geral com insights, receitas × despesas (mensal ou anual), por categoria, evolução do saldo e projeção. Exporta CSV.
 import { html, useState } from "../vendor/preact-htm.js";
 import { qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
@@ -6,14 +6,16 @@ import { go } from "../lib/router.js";
 import { useData, useStore, withPerson } from "../lib/store.js";
 import { Bars, Donut, Line, MiniBars } from "../ui/charts.js";
 import { Delta, Empty, ErrorBox, Icon, Loading, MonthNav, Progress, Seg } from "../ui/components.js";
+import { Overview } from "./insights.js";
 
-const VIEWS = [["resumo", "Resumo"], ["categorias", "Categorias"], ["saldo", "Saldo"], ["projecao", "Projeção"]];
+const VIEWS = [["geral", "Visão geral"], ["resumo", "Resumo"], ["categorias", "Categorias"], ["saldo", "Saldo"], ["projecao", "Projeção"]];
 
 export function Reports({ route }) {
-  const view = route.query.view || "resumo";
+  const view = route.query.view || "geral";
   const set = (patch) => go("/relatorios", { ...route.query, ...patch }, { replace: true });
   return html`<div class="stack">
     <${Seg} value=${view} options=${VIEWS} onChange=${(v) => go("/relatorios", { view: v }, { replace: true })} />
+    ${view === "geral" ? html`<${Overview} q=${route.query} set=${set} />` : null}
     ${view === "resumo" ? html`<${Summary} q=${route.query} set=${set} />` : null}
     ${view === "categorias" ? html`<${Categories} q=${route.query} set=${set} />` : null}
     ${view === "saldo" ? html`<${Balance} q=${route.query} set=${set} />` : null}
