@@ -70,7 +70,8 @@ export function AccountDetail({ id, route }) {
       </div>
     </div>
     <div class="toolbar"><${MonthNav} month=${month} onChange=${(m) => go(`/contas/conta/${id}`, { month: m.slice(0, 7) }, { replace: true })} />
-      <span class="grow"></span><a class="link" href=${`#/lancamentos?account_id=${id}`}>Abrir em Lançamentos</a></div>
+      <span class="grow"></span><a class="link" href=${`#/ajustes/importar?conta=${id}`}>Importar extrato</a>
+      <a class="link" href=${`#/lancamentos?account_id=${id}`}>Abrir em Lançamentos</a></div>
     ${data?.totals ? html`<div class="card tight"><div class="stats" style="padding:8px 0">
       <div class="stat"><div class="label">Entradas</div><div class="value money pos">${f.money(data.totals.receitas)}</div></div>
       <div class="stat"><div class="label">Saídas</div><div class="value money">${f.money(data.totals.despesas)}</div></div>

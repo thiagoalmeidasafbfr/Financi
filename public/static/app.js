@@ -42,7 +42,7 @@ function screen(route, accounts) {
       return ["Planejamento", html`<${Budget} route=${route} />`];
     case "relatorios": return ["Relatórios", html`<${Reports} route=${route} />`];
     case "ajustes":
-      if (sub === "importar") return ["Importar", html`<${Imports} />`];
+      if (sub === "importar") return ["Importar", html`<${Imports} route=${route} />`];
       if (sub === "categorias") return ["Categorias", html`<${Categories} />`];
       if (sub === "regras") return ["Regras", html`<${Rules} />`];
       if (sub === "pessoas") return ["Pessoas", html`<${People} />`];

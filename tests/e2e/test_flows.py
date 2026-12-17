@@ -285,6 +285,22 @@ def test_exclui_lancamento(page):
     assert accounts(page)["Banco"]["balance"] == 700  # 1000 - 100 (transferência) - 200 (fatura)
 
 
+def test_importa_fatura_em_csv(page):
+    go(page, "ajustes/importar")
+    csv = b"date,title,amount\n2026-11-08,Livraria Cultura,45.00\n2026-11-12,Cafeteria,12.50\n"
+    page.locator("input[type=file][multiple]").set_input_files(files=[{"name": "fatura.csv", "mimeType": "text/csv", "buffer": csv}])
+    preview = page.locator(".card", has_text="fatura.csv")
+    field(preview, "Conta do extrato").select_option(label="Cartão")
+    expect(preview.get_by_text(re.compile("^Sugerido"))).to_be_visible()  # fatura com compras positivas: inverter
+    preview.get_by_role("button", name="Importar 2 lançamentos").click()
+    expect(page.get_by_text("2 lançamentos novos")).to_be_visible()
+    card = accounts(page)["Cartão"]
+    got = {t["description"]: t for t in api(page, f"/api/transactions?account_id={card['id']}&period=tudo")["items"]}
+    assert got["Livraria Cultura"]["amount"] == -45 and got["Cafeteria"]["invoice_month"] == "2026-12-01"
+    assert accounts(page)["Banco"]["balance"] == 700  # compra no cartão não mexe na conta
+    assert api(page, "/api/imports")[0]["kind"] == "csv"
+
+
 ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "contas/cartoes", "contas/emprestimos",
           "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
           "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao", "ajustes",

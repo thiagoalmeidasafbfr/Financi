@@ -163,5 +163,8 @@ Decisões aprovadas como propostas. Ajustes feitos durante a reconstrução:
 - **Categorias frequentes** do formulário contam só lançamentos avulsos já feitos (recorrências e parcelas já se
   lançam sozinhas).
 
-Testes: 63 do backend (cálculos, importação, migração, API) e 12 de interface em navegador
-(`tests/e2e`, Playwright), no computador e no celular.
+- **Extrato em CSV** (pedido depois da aprovação): para bancos sem OFX. O arquivo é lido com detecção automática do
+  formato e conferido na tela (conta, linhas, colunas, sinais) antes de importar; depois segue o mesmo caminho do OFX.
+
+Testes: 77 do backend (cálculos, importação de OFX, CSV e planilha, migração, API), que passam em SQLite e em
+PostgreSQL, e 13 de interface em navegador (`tests/e2e`, Playwright), no computador e no celular.

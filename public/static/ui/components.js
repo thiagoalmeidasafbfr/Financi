@@ -196,12 +196,12 @@ export function ToastHost() {
 }
 
 /** Botão que fica desabilitado enquanto a ação roda (evita gravar duas vezes). */
-export function AsyncButton({ onClick, children, cls = "btn", ...rest }) {
+export function AsyncButton({ onClick, children, cls = "btn", disabled = false, ...rest }) {
   const [busy, setBusy] = useState(false);
   const run = async (e) => {
-    if (busy) return;
+    if (busy || disabled) return;
     setBusy(true);
     try { await onClick(e); } catch { /* o aviso já apareceu */ } finally { setBusy(false); }
   };
-  return html`<button type="button" class=${cls} disabled=${busy} onClick=${run} ...${rest}>${children}</button>`;
+  return html`<button type="button" class=${cls} disabled=${busy || disabled} onClick=${run} ...${rest}>${children}</button>`;
 }

@@ -1,5 +1,5 @@
-// Ajustes: aparência, acesso, pessoas, categorias, regras, importação (OFX e planilha) e relatório da migração.
-import { html, useEffect, useState } from "../vendor/preact-htm.js";
+// Ajustes: aparência, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha) e relatório da migração.
+import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import { BIO_NAME, bioSupported, disableFaceId, enableFaceId, faceIdKey, forgetDevice, hasFaceId, logout } from "../lib/auth.js";
 import * as f from "../lib/format.js";
@@ -29,7 +29,7 @@ export function Settings() {
       <${Seg} value=${theme} onChange=${(t) => { applyTheme(t); setTheme(t); }} options=${[["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]]} />
       <p class="xs muted" style="margin-top:8px">No celular, use “Adicionar à Tela de Início” no navegador para abrir o Financi como app.</p></div>
     <div class="card"><div class="list">
-      <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX do banco e do cartão, planilha de planejamento, histórico e desfazer" />
+      <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX ou CSV do banco e do cartão, planilha de planejamento, histórico e desfazer" />
       <${Item} href="#/ajustes/categorias" icon="tag" title="Categorias" desc=${`${categories.length} principais, com subcategorias`} />
       <${Item} href="#/ajustes/regras" icon="sparkle" title="Regras de categorização" desc="Como os lançamentos importados recebem categoria" />
       <${Item} href="#/ajustes/pessoas" icon="user" title="Pessoas" desc=${people.length ? people.map((p) => p.name).join(", ") : "Titulares das contas (para filtrar por pessoa)"} />
@@ -216,15 +216,22 @@ export function Access() {
 }
 
 // ------------------------------------------------------------ importação
-export function Imports() {
+const isCsv = (file) => /\.(csv|txt)$/i.test(file.name) || file.type === "text/csv";
+
+export function Imports({ route }) {
   const { people } = useStore();
   const { data: history } = useData("/api/imports");
-  const [accountId, setAccountId] = useState(null);
+  const [accountId, setAccountId] = useState(route?.query?.conta ? Number(route.query.conta) : null);
   const [owner, setOwner] = useState(null);
   const [results, setResults] = useState([]);
+  const [csvQueue, setCsvQueue] = useState([]);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const upload = async (files) => {
+  const upload = async (all) => {
+    const csvs = all.filter(isCsv);
+    const files = all.filter((x) => !isCsv(x));
+    if (csvs.length) setCsvQueue((q) => [...q, ...csvs]);
+    if (!files.length) return;
     setBusy(true);
     const out = [];
     for (const file of files) {
@@ -235,9 +242,13 @@ export function Imports() {
       try { out.push({ file: file.name, ...(await api.post("/api/imports/ofx", fd, { quiet: true })) }); }
       catch (e) { out.push({ file: file.name, error: e.message }); }
     }
-    setResults(out);
+    setResults((r) => [...out, ...r]);
     setBusy(false);
     changed();
+  };
+  const csvDone = (result) => {
+    if (result) setResults((r) => [result, ...r]);
+    setCsvQueue((q) => q.slice(1));
   };
   const undo = async (b) => {
     if (!(await confirm({ title: "Desfazer importação", ok: "Desfazer", danger: true,
@@ -248,20 +259,23 @@ export function Imports() {
   };
   return html`<div class="stack" style="max-width:860px"><${Back} />
     <div class="card stack">
-      <div class="card-head" style="margin:0"><h3>Extrato ou fatura (OFX)</h3></div>
+      <div class="card-head" style="margin:0"><h3>Extrato ou fatura (OFX ou CSV)</h3></div>
       <label class=${`dropzone ${over ? "over" : ""}`} onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
         onDrop=${(e) => { e.preventDefault(); setOver(false); upload([...e.dataTransfer.files]); }}>
-        <input type="file" accept=".ofx,.OFX,application/x-ofx" multiple onChange=${(e) => { upload([...e.target.files]); e.target.value = ""; }} />
-        <${Icon} name="upload" size="28" /><b>${busy ? "Importando…" : "Escolher arquivos OFX"}</b><span class="small">ou arraste aqui · extrato da conta e fatura do cartão, vários de uma vez</span>
+        <input type="file" accept=".ofx,.OFX,.csv,.CSV,.txt,application/x-ofx,text/csv" multiple onChange=${(e) => { upload([...e.target.files]); e.target.value = ""; }} />
+        <${Icon} name="upload" size="28" /><b>${busy ? "Importando…" : "Escolher arquivos OFX ou CSV"}</b><span class="small">ou arraste aqui · extrato da conta e fatura do cartão, vários de uma vez</span>
       </label>
       <div class="grid cols-2">
-        <${Field} label="Conta" hint="Reconhecida pelo número que vem no arquivo; na primeira vez é criada"><${AccountSelect} value=${accountId} empty="Reconhecer pelo arquivo" onChange=${setAccountId} /><//>
+        <${Field} label="Conta" hint="OFX: reconhecida pelo número que vem no arquivo (na primeira vez é criada). CSV: escolha a conta">
+          <${AccountSelect} value=${accountId} empty="Reconhecer pelo arquivo" onChange=${setAccountId} /><//>
         ${people.length ? html`<${Field} label="Titular, se a conta for nova"><select value=${owner ?? ""} onChange=${(e) => setOwner(e.target.value || null)}>
           <option value="">Conjunta</option>${people.map((p) => html`<option value=${p.id}>${p.name}</option>`)}</select><//>` : null}
       </div>
       <p class="xs muted">Lançamentos que já existem são reconhecidos (não duplicam) e os que você lançou à mão são conciliados com os do banco.
         Pode reenviar períodos que se sobrepõem.</p>
     </div>
+    ${csvQueue.length ? html`<${CsvPreview} key=${`${csvQueue[0].name}-${csvQueue.length}`} file=${csvQueue[0]} account=${accountId}
+      more=${csvQueue.length - 1} done=${csvDone} />` : null}
     ${results.map((r) => html`<${ImportResult} r=${r} />`)}
     <${SheetImport} />
     <div class="card"><div class="card-head"><h3>Histórico</h3></div>
@@ -273,6 +287,86 @@ export function Imports() {
           <a class="btn sm ghost" href=${`#/lancamentos?period=tudo&import_id=${b.id}`}>Ver</a>
           <${AsyncButton} cls="btn sm ghost danger" onClick=${() => undo(b)}>Desfazer<//>
         </div>`)}</div>`}</div>
+  </div>`;
+}
+
+/** CSV: escolher a conta e conferir o que foi entendido do arquivo (colunas, sinais, saldo) antes de importar. */
+function CsvPreview({ file, account: initial, more, done }) {
+  const { accounts } = useStore();
+  const [account, setAccount] = useState(initial);
+  const [columns, setColumns] = useState(null);
+  const [invert, setInvert] = useState(null);
+  const [useBalance, setUseBalance] = useState(true);
+  const [p, setP] = useState(null);
+  const [error, setError] = useState(null);
+  const box = useRef(null);
+  const acc = accounts.find((a) => a.id === account);
+  useEffect(() => { box.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [file]);
+  const form = (extra = {}) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (account) fd.append("account_id", account);
+    if (columns) fd.append("columns", JSON.stringify(columns));
+    if (invert !== null && !("invert" in extra)) fd.append("invert", invert);
+    for (const [k, v] of Object.entries(extra)) fd.append(k, v);
+    return fd;
+  };
+  useEffect(() => {
+    let live = true;
+    api.post("/api/imports/csv/preview", form(), { quiet: true })
+      .then((r) => { if (live) { setP(r); setError(null); } })
+      .catch((e) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [file, account, JSON.stringify(columns), invert]);
+  const cols = columns || p?.columns;
+  const setCol = (patch) => setColumns({ ...cols, ...patch });
+  const split = cols && cols.amount === null;
+  const options = (p?.headers || []).map((h, i) => html`<option value=${i}>${i + 1}. ${h}</option>`);
+  const pick = (value, onChange, optional) => html`<select value=${value ?? ""} onChange=${(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}>
+    ${optional ? html`<option value="">${optional}</option>` : null}${options}</select>`;
+  const send = async () => {
+    if (!account) return toast("Escolha a conta do extrato");
+    const r = await api.post("/api/imports/csv", form({ invert: p.invert, use_balance: useBalance }));
+    changed();
+    done({ file: file.name, ...r });
+  };
+  return html`<div class="card stack" ref=${box} style="scroll-margin-top:72px">
+    <div class="card-head" style="margin:0"><div><h3>${file.name}</h3><span class="small muted">Extrato em CSV${more ? ` · mais ${more} na fila` : ""}</span></div>
+      <${Badge} tone="accent">conferir<//></div>
+    <${Field} label="Conta do extrato" hint="O CSV não diz de qual conta é"><${AccountSelect} value=${account} empty="Escolha a conta" onChange=${setAccount} /><//>
+    ${error ? html`<div class="alert neg"><${Icon} name="alert" /><span class="grow small">${error}</span></div>` : null}
+    ${!p && !error ? html`<${Loading} />` : null}
+    ${p ? html`
+      <div class="small"><b>${f.plural(p.total, "lançamento", "lançamentos")}</b> de ${f.dmy(p.start)} a ${f.dmy(p.end)}${" · "}entradas <b class="money pos">${f.money(p.entradas)}</b>${" · "}saídas <b class="money">${f.money(p.saidas)}</b>
+        ${p.skipped ? html`<span class="muted"> · ${p.skipped} ${p.skipped === 1 ? "linha ignorada" : "linhas ignoradas"} (saldo, total ou sem data)</span>` : null}</div>
+      <div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th style="text-align:left">Descrição</th><th>Valor</th></tr></thead>
+        <tbody>${p.rows.map((r, i) => html`<tr key=${i}><td>${f.dmy(r.date)}</td><td style="text-align:left;white-space:normal">${r.description}</td>
+          <td class=${r.amount > 0 ? "pos" : ""}>${f.money(r.amount)}</td></tr>`)}</tbody></table></div>
+      ${p.total > p.rows.length ? html`<p class="xs muted">Mostrando ${p.rows.length} de ${p.total}.</p>` : null}
+      <${Switch} checked=${p.invert} onChange=${setInvert} label="Inverter os sinais"
+        hint=${p.suggest_invert ? "Sugerido: a fatura traz as compras positivas; aqui elas precisam sair (negativas)" : "Use se as compras aparecem como entradas"} />
+      ${p.balance !== null && acc && acc.kind !== "cartao" ? html`<${Switch} checked=${useBalance} onChange=${setUseBalance}
+        label=${`Ajustar o saldo da conta para ${f.money(p.balance)}`} hint=${`Último saldo do extrato, em ${f.dmy(p.balance_date)}`} />` : null}
+      <details class="more"><summary>Ajustar colunas</summary>
+        <div class="form" style="margin-top:12px">
+          <div class="grid cols-2">
+            <${Field} label="Data">${pick(cols.date, (date) => setCol({ date }))}<//>
+            <${Field} label="Descrição">${pick(cols.description[0] ?? null, (d) => setCol({ description: [d, ...cols.description.slice(1)].filter((x) => x !== null) }), "Nenhuma")}<//>
+            <${Field} label="Complemento (opcional)">${pick(cols.description[1] ?? null, (d) => setCol({ description: [cols.description[0], d].filter((x) => x !== null && x !== undefined) }), "Nenhum")}<//>
+            ${split ? html`<${Field} label="Entradas">${pick(cols.credit, (credit) => setCol({ credit }))}<//>
+                <${Field} label="Saídas">${pick(cols.debit, (debit) => setCol({ debit }))}<//>`
+              : html`<${Field} label="Valor">${pick(cols.amount, (amount) => setCol({ amount }))}<//>`}
+            <${Field} label="Saldo (opcional)">${pick(cols.balance, (balance) => setCol({ balance }), "Nenhuma")}<//>
+          </div>
+          <${Switch} checked=${split} label="Entradas e saídas em colunas separadas"
+            onChange=${(on) => setCol(on ? { amount: null, credit: cols.credit ?? cols.amount, debit: cols.debit ?? cols.amount } : { amount: cols.amount ?? cols.credit ?? cols.debit, credit: null, debit: null })} />
+          <p class="xs muted">Separador “${p.delimiter === "\t" ? "tab" : p.delimiter}” · ${p.has_header ? "com cabeçalho" : "sem cabeçalho"} · decimal com “${p.decimal}”.</p>
+        </div>
+      </details>` : null}
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn ghost" onClick=${() => done(null)}>Cancelar</button>
+      <${AsyncButton} cls="btn primary" disabled=${!p || !account || !!error} onClick=${send}>${p ? `Importar ${f.plural(p.total, "lançamento", "lançamentos")}` : "Importar"}<//>
+    </div>
   </div>`;
 }
 

@@ -1,4 +1,6 @@
-"""Importação de extratos e faturas OFX: conta, duplicidade, conciliação, parcelas, categorias, transferências e saldo.
+"""Importação de extratos e faturas (OFX e CSV): conta, duplicidade, conciliação, parcelas, categorias, transferências
+e saldo. Os dois formatos passam pelo mesmo caminho depois de lidos; o CSV não identifica a conta, então ela é
+escolhida na tela.
 
 Conciliação: uma linha do extrato que corresponde a um lançamento já existente na conta (conta prevista que estava
 pendente, parcela gerada, lançamento feito à mão, pagamento de fatura agendado) não vira um lançamento novo:
@@ -9,6 +11,7 @@ import json
 import re
 from datetime import date, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,6 +20,7 @@ from ..core import dates
 from ..core.errors import Invalid, NotFound
 from ..core.money import D
 from ..integrations import ai
+from ..integrations.csvstatement import CSVError, columns_from, parse_csv
 from ..integrations.ofx import OFXError, parse_ofx
 from ..integrations.text import merchant_key, parse_installment
 from ..models import Account, Category, ImportBatch, Series, Transaction
@@ -127,10 +131,67 @@ def import_ofx(db: Session, content: bytes, filename: str, today: date, account_
     if not st.transactions:
         raise Invalid("O arquivo não tem lançamentos")
     acc, created = find_or_create_account(db, st, account_id, owner_id)
-    existing = set(db.scalars(select(Transaction.dedupe_key).where(Transaction.account_id == acc.id)))
     start = st.start or min(t.date for t in st.transactions)
     end = st.end or max(t.date for t in st.transactions)
-    batch = ImportBatch(kind="ofx", account_id=acc.id, filename=filename[:255], period_start=start, period_end=end,
+    return _import(db, "ofx", filename, acc, created, st.transactions, start, end, st.balance, st.balance_date, today,
+                   ai_client)
+
+
+def _csv_account(db: Session, account_id: int | None) -> Account:
+    if account_id is None:
+        raise Invalid("Escolha a conta do extrato (o CSV não diz de qual conta é)")
+    acc = db.get(Account, account_id)
+    if acc is None:
+        raise Invalid("Conta não encontrada")
+    return acc
+
+
+def _read_csv(content: bytes, columns: dict | None, invert: bool):
+    try:
+        st = parse_csv(content, columns_from(columns))
+    except CSVError as exc:
+        raise Invalid(str(exc)) from exc
+    if invert:
+        for t in st.transactions:
+            t.amount = -t.amount
+    return st
+
+
+def preview_csv(db: Session, content: bytes, account_id: int | None = None, columns: dict | None = None,
+                invert: bool | None = None) -> dict:
+    """O que foi entendido do arquivo, para conferir antes de importar: colunas, primeiras linhas, período e saldo.
+    Sem `invert`, sugere inverter os sinais quando a conta é cartão e o arquivo traz as compras positivas."""
+    acc = db.get(Account, account_id) if account_id is not None else None
+    st = _read_csv(content, columns, False)
+    suggest = bool(acc and acc.is_card and st.mostly_positive)
+    inv = suggest if invert is None else invert
+    sign = -1 if inv else 1
+    return {
+        "delimiter": st.delimiter, "has_header": st.has_header, "headers": st.headers, "columns": st.columns.as_dict(),
+        "decimal": st.decimal, "total": len(st.transactions), "skipped": st.skipped, "start": st.start, "end": st.end,
+        "balance": st.balance, "balance_date": st.balance_date, "suggest_invert": suggest, "invert": inv,
+        "entradas": round(sum(t.amount * sign for t in st.transactions if t.amount * sign > 0), 2),
+        "saidas": round(-sum(t.amount * sign for t in st.transactions if t.amount * sign < 0), 2),
+        "rows": [{"date": t.date, "description": t.description, "amount": round(t.amount * sign, 2)} for t in st.transactions[:8]],
+    }
+
+
+def import_csv(db: Session, content: bytes, filename: str, today: date, account_id: int | None,
+               columns: dict | None = None, invert: bool = False, use_balance: bool = True, ai_client=None) -> dict:
+    acc = _csv_account(db, account_id)
+    st = _read_csv(content, columns, invert)
+    balance = st.balance if use_balance and not acc.is_card else None
+    return _import(db, "csv", filename, acc, False, st.transactions, st.start, st.end, balance,
+                   st.balance_date if balance is not None else None, today, ai_client)
+
+
+def _import(db: Session, kind: str, filename: str, acc: Account, created: bool, rows: list, start: date, end: date,
+            balance, balance_date: date | None, today: date, ai_client=None) -> dict:
+    """Grava as linhas lidas do arquivo (data, valor, descrição, chave): conciliação, repetidos, regras, IA, faturas,
+    parcelas, transferências e o saldo informado pelo banco."""
+    st = SimpleNamespace(transactions=rows, balance=balance, balance_date=balance_date)
+    existing = set(db.scalars(select(Transaction.dedupe_key).where(Transaction.account_id == acc.id)))
+    batch = ImportBatch(kind=kind, account_id=acc.id, filename=filename[:255], period_start=start, period_end=end,
                         total=len(st.transactions), balance=D(st.balance) if st.balance is not None else None,
                         balance_date=st.balance_date)
     db.add(batch)

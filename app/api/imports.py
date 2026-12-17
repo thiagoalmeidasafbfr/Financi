@@ -1,4 +1,4 @@
-"""Importação de extratos OFX e da planilha; histórico e desfazer; relatório da migração."""
+"""Importação de extratos (OFX e CSV) e da planilha; histórico e desfazer; relatório da migração."""
 from __future__ import annotations
 
 import json
@@ -33,6 +33,36 @@ async def upload_ofx(file: UploadFile = File(...), account_id: int | None = Form
                      db: Session = Depends(get_session), day: date = Depends(today)):
     content = await _read(file)
     result = imports.import_ofx(db, content, file.filename or "extrato.ofx", day, account_id, owner_id)
+    return commit(db, result)
+
+
+def _columns(raw: str | None) -> dict | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise Invalid("Colunas inválidas") from exc
+    if not isinstance(data, dict):
+        raise Invalid("Colunas inválidas")
+    return data
+
+
+@router.post("/imports/csv/preview")
+async def preview_csv(file: UploadFile = File(...), account_id: int | None = Form(None), columns: str | None = Form(None),
+                      invert: bool | None = Form(None), db: Session = Depends(get_session)):
+    """Lê o CSV sem gravar nada: colunas encontradas, primeiras linhas, período e saldo, para conferir."""
+    content = await _read(file)
+    return imports.preview_csv(db, content, account_id, _columns(columns), invert)
+
+
+@router.post("/imports/csv")
+async def upload_csv(file: UploadFile = File(...), account_id: int | None = Form(None), columns: str | None = Form(None),
+                     invert: bool = Form(False), use_balance: bool = Form(True), db: Session = Depends(get_session),
+                     day: date = Depends(today)):
+    content = await _read(file)
+    result = imports.import_csv(db, content, file.filename or "extrato.csv", day, account_id, _columns(columns), invert,
+                                use_balance)
     return commit(db, result)
 
 

@@ -36,7 +36,7 @@ lateral). Toda lista abre o que mostra.
   - *Metas*: valor, prazo, quanto guardar por mês; aportes e retiradas à mão ou acompanhando o saldo de uma conta.
 - **Relatórios**: receitas × despesas mensal (12 meses ou por ano) e anual; por categoria (mês, ano ou datas, com
   comparação ao período anterior e subcategorias); evolução do saldo (6 a 36 meses); projeção dos próximos meses.
-- **Ajustes**: aparência (automático, claro, escuro); importar extratos OFX e a planilha de planejamento, com
+- **Ajustes**: aparência (automático, claro, escuro); importar extratos OFX ou CSV e a planilha de planejamento, com
   histórico e desfazer; categorias e subcategorias; regras de categorização; pessoas; acesso (senha e Face ID).
 - **Casal**: contas, cartões e empréstimos têm titular (ou são conjuntos); o seletor no topo filtra tudo por pessoa.
 
@@ -46,6 +46,15 @@ lateral). Toda lista abre o que mostra.
   arquivo e criada na primeira vez; repetidos são ignorados (dá para reenviar períodos que se sobrepõem) e os
   lançamentos feitos à mão são conciliados com os do banco. Parcelas de cartão ("PARC 03/10") geram as futuras.
   Lê OFX 1.x (SGML) e 2.x (XML), em qualquer codificação usada pelos bancos brasileiros.
+- **CSV** (para bancos que não exportam OFX, ou faturas que só saem em CSV): como o arquivo não diz de qual conta
+  é, você escolhe a conta e confere antes de importar: período, entradas, saídas e as primeiras linhas como serão
+  gravadas. O app descobre sozinho separador, codificação, cabeçalho (mesmo com linhas antes da tabela), as colunas
+  de data, descrição, valor (ou crédito e débito separados, ou tipo D/C) e saldo, datas `dd/mm/aaaa` ou `aaaa-mm-dd`
+  e valores como `1.234,56`, `-1234.56` ou `12,00 D`; linhas de saldo e total ficam de fora. Se algo vier errado,
+  dá para escolher as colunas na hora. Fatura que traz as compras positivas tem os sinais invertidos (o app sugere
+  quando a conta é cartão). Com coluna ou linha de saldo, o saldo da conta pode ser alinhado ao do extrato. Depois
+  de lido, segue o mesmo caminho do OFX: repetidos, conciliação, parcelas, regras, IA e desfazer. Na tela de uma
+  conta, **Importar extrato** já abre a importação com ela escolhida.
 - **Categorização**: as suas regras (criadas quando você corrige a categoria de um importado) têm prioridade; depois
   as palavras-chave padrão (UBER, IFOOD, POSTO, NETFLIX, SALARIO…); por fim a IA (Claude), se `ANTHROPIC_API_KEY`
   estiver configurada. O que fica com pouca confiança vai para **Para revisar**.
@@ -54,8 +63,10 @@ lateral). Toda lista abre o que mostra.
   existe igual) ou **Substituir a anterior** (o que ainda está pendente das planilhas anteriores, nas abas enviadas,
   sai antes; o histórico pago fica). Também lê as abas do modelo antigo (Previstos, Atrasos, Dívidas).
 
-Exportar o OFX: no app ou internet banking, **Extrato** (conta) ou **Fatura** (cartão) → **Exportar** → formato
-**OFX** (às vezes chamado "Money" ou "Quicken"). O limite de envio é de 4 MB por arquivo.
+Exportar o extrato: no app ou internet banking, **Extrato** (conta) ou **Fatura** (cartão) → **Exportar** → formato
+**OFX** (às vezes chamado "Money" ou "Quicken") ou, se não houver, **CSV**. Quando o banco oferece os dois, prefira
+o OFX (identifica a conta e o saldo) e use um formato só por conta: a mesma compra descrita de jeitos diferentes nos
+dois arquivos não é reconhecida como repetida. O limite de envio é de 4 MB por arquivo.
 
 ## Como os números são calculados
 
@@ -165,11 +176,13 @@ ruff check .
 ```
 
 - `tests/test_*.py`: cálculos (saldos, transferências, faturas, parcelas, recorrências, empréstimos, orçamento,
-  metas, relatórios), importação de OFX e da planilha, migração de um banco no formato antigo (saldos preservados)
+  metas, relatórios), importação de OFX, de CSV (formatos de vários bancos) e da planilha, migração de um banco no
+  formato antigo (saldos preservados)
   e a API.
 - `tests/e2e/`: o app num navegador de verdade (Playwright), a partir de um banco vazio: cadastrar conta e cartão,
   despesa, transferência, compra parcelada, pagar fatura, limite de orçamento, meta, alterar uma recorrência "deste
-  em diante", excluir, abrir todas as telas e usar no celular, conferindo saldos e faturas pela API. Precisa do
+  em diante", excluir, importar fatura em CSV, abrir todas as telas e usar no celular, conferindo saldos e faturas
+  pela API. Precisa do
   navegador: `playwright install chromium` (sem ele, esses testes são pulados).
 
 ## Estrutura
@@ -185,9 +198,9 @@ app/
   services/          regras de negócio, sem HTTP:
                        ledger (lançamentos, transferências, pagar), cards (faturas e limite), series (recorrências
                        e parcelas), loans, budgets, goals, planning (compromissos), reports, dashboard, categorize,
-                       imports (OFX), sheet (planilha), catalog (cadastros), scope (filtro por pessoa)
+                       imports (OFX e CSV), sheet (planilha), catalog (cadastros), scope (filtro por pessoa)
   api/               rotas finas: validam a entrada (schemas.py) e chamam os serviços
-  integrations/      OFX, normalização de texto e IA (Claude)
+  integrations/      leitura de OFX e de CSV, normalização de texto e IA (Claude)
   migrations/        Alembic: 0001 (banco da versão anterior) e 0002 (livro-caixa único + conversão dos dados)
   index.html, sw.js  a página e o service worker
 public/static/

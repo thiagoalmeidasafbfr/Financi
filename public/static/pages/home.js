@@ -124,7 +124,7 @@ function Welcome() {
     <div class="list">
       <${Item} icon="bank" title="Cadastrar uma conta" desc="Conta corrente, poupança, carteira ou investimento" onClick=${() => openAccountForm({ kind: "corrente" })} />
       <${Item} icon="card" title="Cadastrar um cartão" desc="Com limite, fechamento e vencimento da fatura" onClick=${() => openAccountForm({ kind: "cartao" })} />
-      <${Item} icon="upload" title="Importar extrato ou fatura (OFX)" desc="A conta é criada a partir do arquivo" href="#/ajustes/importar" />
+      <${Item} icon="upload" title="Importar extrato ou fatura (OFX ou CSV)" desc="Do banco ou do cartão: os lançamentos vêm categorizados" href="#/ajustes/importar" />
       <${Item} icon="plus" title="Lançar uma despesa ou receita" onClick=${() => openEntry()} />
     </div></div>`;
 }
