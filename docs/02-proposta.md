@@ -39,7 +39,7 @@ Deixam de existir (renomeadas para `fin_legacy_*` na migração, nada é apagado
 | Saldo da conta | saldo inicial + lançamentos **pagos** da conta |
 | Saldo total | soma das contas corrente, poupança e dinheiro (investimentos aparecem à parte) |
 | Saldo disponível | saldo total − despesas pendentes e faturas que vencem até o fim do mês (inclui atrasados) |
-| Previsto no fim do mês | saldo disponível + receitas pendentes do mês |
+| Previsto no fim do mês | saldo disponível + receitas pendentes do mês − o que ainda falta gastar do orçamento das categorias com limite |
 | Receitas e despesas do mês | lançamentos de receita/despesa com data no mês, sem transferências nem pagamentos de fatura; compra no cartão conta na data da compra |
 | Fatura | soma dos lançamentos do cartão ligados a ela; a compra vai para a fatura pelo dia de fechamento (ajustável no lançamento) |
 | Limite usado | tudo o que foi comprado no cartão e ainda não foi pago, incluindo faturas fechadas e parcelas futuras |
@@ -142,7 +142,26 @@ Tudo no branch `claude/festive-keller-dnvylb`, com pull request em rascunho: nad
    quitação continua em Empréstimos. Na migração, ações **ligadas** viram lançamentos pendentes (ou quitação
    programada); as desligadas ficam guardadas em `fin_legacy_*`.
 2. **Agrupamentos** (ex.: salário líquido). Proposta: remover; subcategorias e relatórios por categoria cobrem o uso.
-3. **Planilha .xlsx**. Proposta: manter, adaptada (abas Recorrentes, Lançamentos, Empréstimos, Cartões, Orçamento).
+3. **Planilha .xlsx**. Proposta: manter, adaptada (abas Recorrentes, Lançamentos, Empréstimos, Orçamento; compras
+   de cartão, inclusive parceladas, entram pela aba Lançamentos).
 4. **Casal**. Proposta: manter só o titular de contas e cartões, com filtro por pessoa.
 5. **Tecnologia e visual**. Proposta: backend continua em Python/FastAPI + Neon; frontend em Preact sem build; visual
    claro/escuro minimalista.
+
+## 10. Como ficou (Etapas 3 a 6)
+
+Decisões aprovadas como propostas. Ajustes feitos durante a reconstrução:
+
+- **Previsto no fim do mês** desconta também o que ainda falta gastar do orçamento (sem isso, o número ficava
+  otimista sempre que havia limite definido).
+- **Limite usado** do cartão é calculado pelas faturas: compras lançadas e ainda não pagas, parcelas futuras
+  inclusive, menos o que já foi pago de cada fatura.
+- **Planilha**: a aba Cartões saiu; compras de cartão (e parceladas) entram pela aba Lançamentos, escolhendo o cartão
+  como conta. As abas do modelo antigo continuam sendo lidas.
+- **Pagos à mão antes do histórico**: na migração, um previsto marcado como pago à mão vira lançamento pago e o saldo
+  inicial da conta é compensado, para o saldo de hoje não mudar.
+- **Categorias frequentes** do formulário contam só lançamentos avulsos já feitos (recorrências e parcelas já se
+  lançam sozinhas).
+
+Testes: 63 do backend (cálculos, importação, migração, API) e 12 de interface em navegador
+(`tests/e2e`, Playwright), no computador e no celular.
