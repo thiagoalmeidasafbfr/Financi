@@ -643,7 +643,7 @@ a.catbar:hover { background: linear-gradient(var(--card-2), var(--card-2)) no-re
 @keyframes confetti { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 420px; rotate: 540deg; } }
 @keyframes pop-in { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .celebration .trophy { animation: none; } }
-.goal-hero .ring .track { stroke: rgba(255, 255, 255, .14); }
+.goal-hero .ring .track { stroke: color-mix(in srgb, var(--hero-ink) 14%, transparent); }
 .goal-hero.done .ring .track { stroke: rgba(0, 0, 0, .12); }
 .goal-hero.done .ring .value { stroke: var(--on-lime); }
 .goal-hero .ring .label { color: inherit; font: 600 var(--text-2xl)/1 var(--display); }
