@@ -618,6 +618,15 @@ a.catbar:hover { background: linear-gradient(var(--card-2), var(--card-2)) no-re
 .capture-note.neg > svg.i { color: var(--neg); }
 .spinner.sm { width: 18px; height: 18px; border-width: 2px; flex: none; }
 .restore-preview { padding: var(--space-4); border-radius: var(--radius-lg); background: var(--card-2); }
+/* planilha: prévia da importação */
+.import-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: var(--space-2); }
+.import-counts > div { background: var(--card-2); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.import-counts b { font: 700 var(--text-2xl)/1 var(--display); font-variant-numeric: tabular-nums; }
+.import-counts span { font-size: var(--text-xs); color: var(--muted); }
+.import-counts .warn b { color: var(--warn); }
+.list.compact .item { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+.import-warnings summary { cursor: pointer; padding: 4px 0; }
+.import-warnings ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 
 /* ------------------------------------------------------------ meta: tela e comemoração */
 .goal-name { font-size: 17px; font-weight: 600; color: var(--text); }

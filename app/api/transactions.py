@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..core.errors import Invalid
 from ..db import get_session
 from ..models import Account, Category, Transaction
-from ..services import categorize, ledger, reports
+from ..services import categorize, ledger, reports, sheet
 from .deps import commit, fresh, today
 from .schemas import BulkCategory, BulkIds, PayIn, TransactionIn, TransactionPatch
 
@@ -53,6 +53,14 @@ def search(f: dict = Filters, limit: int = Query(500, ge=1, le=2000), offset: in
 def export(f: dict = Filters, db: Session = Depends(get_session), day: date = Depends(today)):
     return Response(reports.export_csv(db, f, day), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="lancamentos-{day.isoformat()}.csv"'})
+
+
+@router.get("/export.xlsx")
+def export_xlsx(f: dict = Filters, db: Session = Depends(get_session), day: date = Depends(today)):
+    """Despesas e receitas dos filtros no formato da planilha de importação (edita, acrescenta e importa de volta)."""
+    content, _n = sheet.export_entries(db, f, day)
+    return Response(content, media_type=sheet.XLSX,
+                    headers={"Content-Disposition": f'attachment; filename="lancamentos-{day.isoformat()}.xlsx"'})
 
 
 @router.get("/quick")
