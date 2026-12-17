@@ -1,0 +1,92 @@
+"""Metas: valor-alvo com prazo opcional. O progresso é o saldo da conta ligada (ex.: poupança da viagem)
+ou a soma dos aportes registrados na própria meta."""
+from __future__ import annotations
+
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from ..core.errors import Invalid, NotFound
+from ..core.money import ZERO, D
+from ..models import Account, Goal, GoalContribution
+from . import ledger
+
+
+def get(db: Session, gid: int) -> Goal:
+    g = db.get(Goal, gid)
+    if g is None:
+        raise NotFound("Meta não encontrada")
+    return g
+
+
+def overview(db: Session, today: date) -> list[dict]:
+    goals = list(db.scalars(select(Goal).options(selectinload(Goal.contributions)).order_by(Goal.active.desc(), Goal.target_date, Goal.id)))
+    accounts = {a.id: a for a in db.scalars(select(Account))}
+    bal = ledger.balances(db, [accounts[g.account_id] for g in goals if g.account_id in accounts])
+    out = []
+    for g in goals:
+        progress = bal.get(g.account_id, ZERO) if g.account_id else sum((D(c.amount) for c in g.contributions), ZERO)
+        target = D(g.target)
+        missing = max(target - progress, ZERO)
+        months = None
+        if g.target_date and g.target_date >= today:
+            months = max(1, round((g.target_date - today).days / 30.44))  # meses inteiros até o prazo
+        out.append({
+            "id": g.id, "name": g.name, "target": target, "target_date": g.target_date, "account_id": g.account_id,
+            "account": accounts[g.account_id].name if g.account_id in accounts else None, "notes": g.notes, "active": g.active,
+            "progress": progress, "missing": missing, "pct": float(min(progress / target, 1)) if target > 0 else None,
+            "months_left": months, "monthly_needed": D(missing / months) if months and missing > 0 else None,
+            "late": bool(g.target_date and g.target_date < today and missing > 0),
+            "contributions": [{"id": c.id, "date": c.date, "amount": D(c.amount), "notes": c.notes}
+                              for c in sorted(g.contributions, key=lambda c: c.date, reverse=True)],
+        })
+    return out
+
+
+def save(db: Session, data: dict, goal: Goal | None = None) -> Goal:
+    goal = goal or Goal()
+    if "name" in data or goal.id is None:
+        name = (data.get("name") or "").strip()
+        if not name:
+            raise Invalid("Dê um nome à meta")
+        goal.name = name[:120]
+    if "target" in data or goal.id is None:
+        target = D(data.get("target"))
+        if target <= 0:
+            raise Invalid("Informe o valor da meta")
+        goal.target = target
+    if "target_date" in data:
+        goal.target_date = data["target_date"]
+    if "account_id" in data:
+        if data["account_id"] is not None and db.get(Account, data["account_id"]) is None:
+            raise Invalid("Conta não encontrada")
+        goal.account_id = data["account_id"]
+    if "notes" in data:
+        goal.notes = (data["notes"] or "").strip() or None
+    if "active" in data:
+        goal.active = bool(data["active"])
+    db.add(goal)
+    db.flush()
+    return goal
+
+
+def contribute(db: Session, goal: Goal, data: dict, today: date) -> GoalContribution:
+    if goal.account_id:
+        raise Invalid("Esta meta acompanha o saldo da conta: o progresso vem dela")
+    amount = D(data.get("amount"))
+    if amount == 0:
+        raise Invalid("Informe o valor do aporte (negativo para retirada)")
+    c = GoalContribution(goal_id=goal.id, date=data.get("date") or today, amount=amount,
+                         notes=(data.get("notes") or "").strip()[:255] or None)
+    db.add(c)
+    db.flush()
+    return c
+
+
+def delete_contribution(db: Session, goal: Goal, cid: int) -> None:
+    c = db.get(GoalContribution, cid)
+    if c is None or c.goal_id != goal.id:
+        raise NotFound("Aporte não encontrado")
+    db.delete(c)
+    db.flush()

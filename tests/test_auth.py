@@ -10,9 +10,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import event
 
-from app import auth
+from app import auth, migrations
 from app.db import engine
-from app.migrations import init_db
 
 ORIGIN = "http://testserver"
 
@@ -165,7 +164,7 @@ def test_warm_start_is_one_query(client):
     listener = lambda *a: n.append(1)  # noqa: E731
     event.listen(engine, "before_cursor_execute", listener)
     try:
-        init_db()
+        assert migrations.upgrade() is False
     finally:
         event.remove(engine, "before_cursor_execute", listener)
     assert len(n) == 1

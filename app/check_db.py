@@ -1,13 +1,13 @@
-"""Confere a conexão com o banco e cria as tabelas, se faltarem.
+"""Confere a conexão com o banco e aplica as migrações pendentes.
 
 Uso:  python -m app.check_db
 """
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import make_url
 
+from . import migrations
 from .config import DATABASE_URL
 from .db import engine
-from .migrations import init_db
 
 
 def main() -> None:
@@ -15,7 +15,8 @@ def main() -> None:
     query = "select 'SQLite ' || sqlite_version()" if engine.dialect.name == "sqlite" else "select version()"
     with engine.connect() as conn:
         print("Conectado:", conn.execute(text(query)).scalar())
-    init_db()
+        print("Versão do banco:", migrations.current(conn) or "(nenhuma)", "→ última:", migrations.head())
+    print("Migrou agora." if migrations.upgrade() else "Banco já estava em dia.")
     print("Tabelas:", ", ".join(sorted(inspect(engine).get_table_names())))
 
 
