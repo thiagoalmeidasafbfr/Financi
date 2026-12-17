@@ -50,6 +50,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .bell { position: relative; }
 .bell .badge-dot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--orange-400); box-shadow: 0 0 0 2px var(--card); }
 .content { padding: var(--space-2) var(--space-5) calc(var(--tabbar) + 48px + env(safe-area-inset-bottom)); max-width: calc(var(--content-max) + 2 * var(--space-8)); margin: 0 auto; }
+.wide > .topbar, .wide > .content { max-width: none; } /* Mês a mês: a planilha ocupa a página toda */
 
 /* barra inferior: pílula flutuante, quatro destinos e o + no meio */
 .tabbar {
