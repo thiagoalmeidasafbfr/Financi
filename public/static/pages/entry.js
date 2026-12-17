@@ -207,7 +207,7 @@ function EntryForm({ tx, defaults, close }) {
         ${frequent.length && !editing ? html`<div class="chips" style="margin-top:-8px">${frequent.slice(0, 6).map((id) => html`<button type="button"
             class=${`chip ${v.category_id === id ? "on" : ""}`} onClick=${() => { setManualCategory(true); put({ category_id: id }); }}>${categoryLabel(id).split(" › ").pop()}</button>`)}</div>` : null}
         <${Field} label=${v.kind === "receita" ? "Conta" : "Conta ou cartão"}>
-          <${AccountSelect} which=${v.kind === "receita" ? "all" : "all"} value=${v.account_id} onChange=${(account_id) => put({ account_id, invoice_id: null })} empty="Escolha" /><//>`}
+          <${AccountSelect} value=${v.account_id} onChange=${(account_id) => put({ account_id, invoice_id: null })} empty="Escolha" /><//>`}
       <div class="two form">
         <${Field} label=${isCard ? "Data da compra" : "Data"}><input type="date" value=${v.date} required onInput=${(e) => e.target.value && setDate(e.target.value)} /><//>
         ${isCard && !transfer ? html`<div class="field"><span>Fatura</span>

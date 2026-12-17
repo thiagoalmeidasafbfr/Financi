@@ -304,3 +304,4 @@ table.t tbody tr:hover td { background: var(--surface-2); }
 .legend-dot.a { background: var(--chart-a); }
 .legend-dot.b { background: var(--chart-b); }
 @media (min-width: 900px) { .mobile-only { display: none !important; } }
+@media (max-width: 899px) { .desktop-only { display: none !important; } }

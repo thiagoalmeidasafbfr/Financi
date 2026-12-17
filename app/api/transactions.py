@@ -46,10 +46,12 @@ def export(f: dict = Filters, db: Session = Depends(get_session), day: date = De
 
 @router.get("/quick")
 def quick(db: Session = Depends(get_session), day: date = Depends(today)):
-    """Para o formulário: categorias mais usadas por tipo e a conta do último lançamento feito à mão."""
+    """Para o formulário: categorias mais usadas por tipo e a conta do último lançamento feito à mão.
+    Contam os lançamentos avulsos dos últimos 6 meses (recorrências, parcelas e empréstimos já se lançam sozinhos)."""
     since = day - timedelta(days=180)
     uses = Counter(dict(db.execute(select(Transaction.category_id, func.count()).where(
-        Transaction.date >= since, Transaction.category_id.is_not(None)).group_by(Transaction.category_id)).all()))
+        Transaction.date >= since, Transaction.date <= day, Transaction.series_id.is_(None),
+        Transaction.category_id.is_not(None)).group_by(Transaction.category_id)).all()))
     cats = list(db.scalars(select(Category).where(Category.active.is_(True))))
     frequent = {k: [c.id for c in sorted((c for c in cats if c.kind == k and uses[c.id]), key=lambda c: -uses[c.id])[:8]]
                 for k in ("despesa", "receita")}

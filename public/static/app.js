@@ -2,7 +2,7 @@
 import { html, render, useEffect } from "./vendor/preact-htm.js";
 import { onStart } from "./lib/auth.js";
 import { useRoute } from "./lib/router.js";
-import { loadBase, set, toast, useStore } from "./lib/store.js";
+import { closeAllSheets, loadBase, set, toast, useStore } from "./lib/store.js";
 import { AccountDetail, AccountsList } from "./pages/accounts.js";
 import { CardDetail, CardsList } from "./pages/cards.js";
 import { openEntry } from "./pages/entry.js";
@@ -96,6 +96,9 @@ function App() {
     <${SheetHost} /><${ToastHost} /><${Lock} />
   </div>`;
 }
+
+// mudar de tela fecha as folhas abertas (ex.: um link dentro de uma folha)
+window.addEventListener("hashchange", closeAllSheets);
 
 async function boot() {
   await onStart();

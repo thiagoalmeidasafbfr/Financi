@@ -7,7 +7,7 @@ import { useData, useStore, withPerson } from "../lib/store.js";
 import { Bars, Line } from "../ui/charts.js";
 import { Delta, Empty, ErrorBox, Icon, Loading, MonthNav, Progress, Seg } from "../ui/components.js";
 
-const VIEWS = [["resumo", "Receitas × despesas"], ["categorias", "Por categoria"], ["saldo", "Saldo"], ["projecao", "Projeção"]];
+const VIEWS = [["resumo", "Resumo"], ["categorias", "Categorias"], ["saldo", "Saldo"], ["projecao", "Projeção"]];
 
 export function Reports({ route }) {
   const view = route.query.view || "resumo";

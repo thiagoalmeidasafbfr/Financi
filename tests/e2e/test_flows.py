@@ -1,0 +1,315 @@
+"""Testes de interface num navegador de verdade: os fluxos principais, a partir de um banco vazio.
+
+Cada passo usa a tela como uma pessoa usaria e confere o resultado pela API (saldos, faturas, orçamento...).
+Os passos dependem uns dos outros e rodam na ordem do arquivo.
+
+Precisam do Playwright: pip install -r requirements-dev.txt && playwright install chromium.
+Sem ele, são pulados. Rodar só estes: pytest tests/e2e
+"""
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+TODAY = "2026-11-15"
+NOW = "2026-11-15T12:00:00-03:00"
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def base_url():
+    tmp = tempfile.mkdtemp()
+    port = free_port()
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp}/e2e.db", "E2E_TODAY": TODAY, "E2E_PORT": str(port)}
+    env.pop("FINANCI_PASSWORD", None)
+    env.pop("ANTHROPIC_API_KEY", None)
+    proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("server.py"))], env=env, cwd=ROOT)
+    url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(150):
+            if proc.poll() is not None:
+                pytest.fail("o servidor de teste não subiu")
+            try:
+                if httpx.get(f"{url}/api/status", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                pass
+            time.sleep(0.1)
+        yield url
+    finally:
+        proc.terminate()
+        proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except sync_api.Error as e:  # navegador não instalado
+            pytest.skip(f"Chromium do Playwright indisponível: {e}")
+        yield b
+        b.close()
+
+
+def new_page(browser, base_url, errors, **opts):
+    ctx = browser.new_context(locale="pt-BR", timezone_id="America/Sao_Paulo", base_url=base_url, **opts)
+    page = ctx.new_page()
+    page.clock.set_fixed_time(NOW)
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
+    return ctx, page
+
+
+@pytest.fixture(scope="module")
+def errors():
+    return []
+
+
+@pytest.fixture(scope="module")
+def page(browser, base_url, errors):
+    ctx, pg = new_page(browser, base_url, errors, viewport={"width": 1280, "height": 860})
+    pg.goto("/#/inicio")
+    yield pg
+    ctx.close()
+
+
+# ------------------------------------------------------------ ajudas
+def api(page, path):
+    r = page.request.get(path)
+    assert r.ok, r.text()
+    return r.json()
+
+
+def accounts(page):
+    return {a["name"]: a for a in api(page, "/api/accounts")}
+
+
+def sheet(page):
+    return page.locator(".sheet").last
+
+
+def field(scope, label):
+    """O campo (input, select ou textarea) cujo rótulo é exatamente `label`."""
+    return (scope.locator("label.field").filter(has=scope.page.get_by_text(label, exact=True))
+            .locator("input, select, textarea").first)
+
+
+def done(page, message):
+    """Espera o aviso de sucesso e a folha fechar."""
+    expect(page.locator(".toast")).to_contain_text(message)
+    expect(page.locator(".sheet")).to_have_count(0)
+
+
+def new_entry(page):
+    page.locator(".sidebar").get_by_role("button", name="Novo lançamento").click()
+    s = sheet(page)
+    expect(s.get_by_role("heading", name="Novo lançamento")).to_be_visible()
+    return s
+
+
+def go(page, route):
+    page.goto(f"/#/{route}")
+    page.wait_for_load_state("networkidle")
+
+
+# ------------------------------------------------------------ fluxos
+def test_cadastra_conta_pela_tela_de_boas_vindas(page):
+    expect(page.get_by_text("Bem-vindo ao Financi")).to_be_visible()
+    page.get_by_role("button", name=re.compile("Cadastrar uma conta")).click()
+    s = sheet(page)
+    field(s, "Nome").fill("Banco")
+    field(s, "Saldo inicial").fill("1.000,00")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Conta cadastrada")
+    assert accounts(page)["Banco"]["balance"] == 1000
+
+
+def test_cadastra_carteira_e_cartao(page):
+    go(page, "contas")
+    page.get_by_role("button", name="Nova conta").click()
+    s = sheet(page)
+    field(s, "Nome").fill("Carteira")
+    field(s, "Tipo").select_option(label="Dinheiro")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Conta cadastrada")
+
+    go(page, "contas/cartoes")
+    page.get_by_role("button", name="Novo cartão").click()
+    s = sheet(page)
+    field(s, "Nome").fill("Cartão")
+    field(s, "Limite").fill("5.000,00")
+    field(s, "Dia do fechamento").fill("5")
+    field(s, "Dia do vencimento").fill("12")
+    field(s, "Fatura paga pela conta").select_option(label="Banco")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Cartão cadastrado")
+    acc = accounts(page)
+    assert acc["Carteira"]["kind"] == "dinheiro"
+    assert acc["Cartão"]["kind"] == "cartao"
+
+
+def test_lanca_despesa(page):
+    s = new_entry(page)
+    field(s, "Valor").fill("50,00")
+    field(s, "Descrição").fill("Mercado")
+    field(s, "Categoria").select_option(label="Supermercado")
+    field(s, "Conta ou cartão").select_option(label="Banco")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Lançamento salvo")
+    assert accounts(page)["Banco"]["balance"] == 950
+
+
+def test_transfere_entre_contas(page):
+    s = new_entry(page)
+    s.get_by_role("tab", name="Transferência").click()
+    field(s, "Valor").fill("100")
+    field(s, "De").select_option(label="Banco")
+    field(s, "Para").select_option(label="Carteira")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Lançamento salvo")
+    acc = accounts(page)
+    assert (acc["Banco"]["balance"], acc["Carteira"]["balance"]) == (850, 100)
+    go(page, "lancamentos")
+    expect(page.get_by_text("Banco → Carteira")).to_have_count(1)  # os dois lados aparecem como um só
+
+
+def test_compra_parcelada_no_cartao(page):
+    s = new_entry(page)
+    field(s, "Valor").fill("600,00")
+    field(s, "Descrição").fill("TV")
+    field(s, "Conta ou cartão").select_option(label="Cartão")
+    s.get_by_role("tab", name="Parcelar").click()
+    field(s, "Parcelas").fill("3")
+    expect(s.get_by_text("3× de R$ 200,00")).to_be_visible()
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "3 parcelas lançadas")
+    card = accounts(page)["Cartão"]
+    invoices = {i["month"]: i for i in api(page, f"/api/cards/{card['id']}/invoices")}
+    # comprou dia 15, o cartão fecha dia 5: a primeira parcela cai na fatura de dezembro
+    assert [invoices[m]["total"] for m in ("2026-12-01", "2027-01-01", "2027-02-01")] == [200, 200, 200]
+    assert accounts(page)["Banco"]["balance"] == 850  # compra no cartão não mexe na conta
+
+
+def test_paga_fatura(page):
+    card = accounts(page)["Cartão"]
+    dec = next(i for i in api(page, f"/api/cards/{card['id']}/invoices") if i["month"] == "2026-12-01")
+    go(page, f"contas/cartoes/{card['id']}?fatura={dec['id']}")
+    page.get_by_role("button", name="Pagar fatura").click()
+    s = sheet(page)
+    expect(field(s, "Pago com a conta")).to_have_value(str(accounts(page)["Banco"]["id"]))
+    s.get_by_role("button", name="Registrar pagamento").click()
+    done(page, "Pagamento registrado")
+    inv = api(page, f"/api/invoices/{dec['id']}")
+    assert (inv["paid"], inv["remaining"], inv["status"]) == (200, 0, "paga")
+    assert accounts(page)["Banco"]["balance"] == 650
+
+
+def test_define_limite_no_orcamento(page):
+    go(page, "planejamento/orcamento")
+    page.get_by_role("button", name=re.compile("^Alimentação")).click()
+    s = sheet(page)
+    field(s, "Quanto pode gastar por mês").fill("400")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Limite salvo")
+    row = next(r for r in api(page, "/api/budgets?month=2026-11-01")["rows"] if r["name"] == "Alimentação")
+    assert (row["limit"], row["spent"], row["remaining"]) == (400, 50, 350)
+    expect(page.get_by_text("R$ 350,00 livres")).to_be_visible()
+
+
+def test_cria_meta_e_guarda_dinheiro(page):
+    go(page, "planejamento/metas")
+    page.get_by_role("button", name="Nova meta").click()
+    s = sheet(page)
+    field(s, "Nome").fill("Viagem")
+    field(s, "Valor da meta").fill("1.000,00")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Meta salva")
+    page.get_by_role("button", name="Guardar").click()
+    s = sheet(page)
+    field(s, "Valor").fill("100")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Aporte registrado")
+    goal = next(g for g in api(page, "/api/goals") if g["name"] == "Viagem")
+    assert (goal["progress"], goal["missing"]) == (100, 900)
+
+
+def test_recorrencia_alterada_dali_em_diante(page):
+    s = new_entry(page)
+    field(s, "Valor").fill("1.500,00")
+    field(s, "Descrição").fill("Aluguel")
+    field(s, "Conta ou cartão").select_option(label="Banco")
+    field(s, "Data").fill("2026-11-20")
+    s.get_by_role("tab", name="Repetir").click()
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Recorrência criada")
+
+    go(page, "lancamentos?month=2027-01")
+    page.locator(".item", has_text="Aluguel").click()
+    s = sheet(page)
+    field(s, "Valor").fill("1.600,00")
+    s.get_by_role("button", name="Salvar").click()
+    sheet(page).get_by_role("button", name=re.compile("^Este e os próximos")).click()
+    done(page, "Alteração salva")
+
+    sid = next(x["id"] for x in api(page, "/api/series") if x["description"] == "Aluguel")
+    items = api(page, f"/api/transactions?series_id={sid}&start=2026-11-01&end=2027-04-30")["items"]
+    by_date = {t["date"]: -t["amount"] for t in items}
+    assert by_date["2026-11-20"] == by_date["2026-12-20"] == 1500
+    assert by_date["2027-01-20"] == by_date["2027-02-20"] == by_date["2027-04-20"] == 1600
+
+
+def test_exclui_lancamento(page):
+    go(page, "lancamentos")
+    page.locator(".item", has_text="Mercado").click()
+    sheet(page).get_by_role("button", name="Excluir").click()
+    expect(sheet(page).get_by_role("heading", name="Excluir lançamento")).to_be_visible()
+    sheet(page).get_by_role("button", name="Excluir").click()
+    done(page, "Lançamento excluído")
+    assert accounts(page)["Banco"]["balance"] == 700  # 1000 - 100 (transferência) - 200 (fatura)
+
+
+ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "contas/cartoes", "contas/emprestimos",
+          "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
+          "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao", "ajustes",
+          "ajustes/importar", "ajustes/categorias", "ajustes/regras", "ajustes/pessoas"]
+
+
+def test_todas_as_telas_abrem_sem_erro(page, errors):
+    for route in ROUTES:
+        go(page, route)
+        text = page.locator("main").inner_text()
+        assert not re.search(r"undefined|NaN|\[object", text), f"{route}: {text[:200]}"
+    assert errors == []
+
+
+def test_celular_navega_e_abre_o_formulario(browser, base_url, errors):
+    ctx, pg = new_page(browser, base_url, errors, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    try:
+        pg.goto("/#/inicio")
+        expect(pg.locator(".sidebar")).to_be_hidden()
+        pg.locator(".bottomnav").get_by_role("link", name="Contas").click()
+        expect(pg.get_by_role("heading", name="Contas", level=1)).to_be_visible()
+        pg.get_by_role("button", name="Novo lançamento").click()  # botão flutuante
+        expect(sheet(pg).get_by_role("heading", name="Novo lançamento")).to_be_visible()
+        pg.keyboard.press("Escape")
+        expect(pg.locator(".sheet")).to_have_count(0)
+    finally:
+        ctx.close()
+    assert errors == []

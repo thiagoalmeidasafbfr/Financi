@@ -3,9 +3,9 @@ import { html, useEffect, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
 import { go, href } from "../lib/router.js";
-import { changed, getState, toast, useData, useStore, withPerson } from "../lib/store.js";
+import { changed, getState, openSheet, toast, useData, useStore, withPerson } from "../lib/store.js";
 import {
-  AccountSelect, AsyncButton, Empty, ErrorBox, Field, Icon, Loading, MonthNav, Seg, categoryLabel,
+  AccountSelect, AsyncButton, Empty, ErrorBox, Field, Icon, Item, Loading, MonthNav, Seg, Sheet, categoryLabel,
 } from "../ui/components.js";
 import { TxGroups } from "../ui/txlist.js";
 
@@ -65,15 +65,20 @@ export function Transactions({ route }) {
   ].filter(Boolean);
 
   const exportUrl = withPerson(`/api/transactions/export.csv${qs(apiFilters(flt))}`, person);
+  const toggleSelecting = () => { setSelecting(!selecting); setSelected(new Set()); };
   const t = data?.totals;
   return html`<div class="stack">
     <div class="toolbar">
       ${flt.period === "mes" ? html`<${MonthNav} month=${flt.month} onChange=${(m) => update({ month: m.slice(0, 7) })} />` : null}
-      <input class="input search" type="search" placeholder="Buscar descrição ou observação" aria-label="Buscar" value=${q} onInput=${(e) => setQ(e.target.value)} />
-      <button class=${`btn ${panel || active.length ? "primary" : ""}`} onClick=${() => setPanel(!panel)}><${Icon} name="filter" />Filtros${active.length ? ` (${active.length})` : ""}</button>
-      <button class="btn" onClick=${() => { setSelecting(!selecting); setSelected(new Set()); }}>${selecting ? "Cancelar" : "Selecionar"}</button>
-      <a class="btn ghost" href="#/ajustes/importar"><${Icon} name="upload" />Importar</a>
-      <a class="btn ghost" href=${exportUrl} download><${Icon} name="download" />CSV</a>
+      <div class="row nowrap grow" style="min-width:min(100%, 320px)">
+        <input class="input search" type="search" placeholder="Buscar" aria-label="Buscar descrição ou observação" value=${q} onInput=${(e) => setQ(e.target.value)} />
+        <button class=${`btn ${panel || active.length ? "primary" : ""}`} onClick=${() => setPanel(!panel)}><${Icon} name="filter" />Filtros${active.length ? ` (${active.length})` : ""}</button>
+        ${selecting ? html`<button class="btn mobile-only" onClick=${toggleSelecting}>Cancelar</button>`
+          : html`<button class="icon-btn mobile-only" aria-label="Mais ações" onClick=${() => moreActions(toggleSelecting, exportUrl)}><${Icon} name="more" /></button>`}
+      </div>
+      <button class="btn desktop-only" onClick=${toggleSelecting}>${selecting ? "Cancelar" : "Selecionar"}</button>
+      <a class="btn ghost desktop-only" href="#/ajustes/importar"><${Icon} name="upload" />Importar</a>
+      <a class="btn ghost desktop-only" href=${exportUrl} download><${Icon} name="download" />CSV</a>
     </div>
 
     ${panel ? html`<div class="card form">
@@ -158,3 +163,12 @@ function SelectionBar({ selected, items, onAll, onDone }) {
 }
 
 export const transactionsHref = (query) => href("/lancamentos", query);
+
+/** No celular, as ações menos usadas ficam num menu. */
+const moreActions = (toggleSelecting, exportUrl) => openSheet((close) => html`<${Sheet} title="Lançamentos" close=${close}>
+  <div class="list">
+    <${Item} icon="check" title="Selecionar vários" desc="Para mudar a categoria de uma vez" onClick=${() => { close(); toggleSelecting(); }} />
+    <${Item} icon="upload" title="Importar extrato ou planilha" href="#/ajustes/importar" onClick=${() => close()} />
+    <a class="item" href=${exportUrl} download onClick=${() => close()}><span class="dot"><${Icon} name="download" /></span>
+      <span class="main"><span class="title">Exportar CSV</span><span class="desc">Os lançamentos filtrados</span></span></a>
+  </div><//>`);

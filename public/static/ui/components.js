@@ -148,7 +148,7 @@ export const Item = ({ icon, tone, title, desc, end, endSub, onClick, href, chil
   const inner = html`${icon ? html`<span class=${`dot ${tone || ""}`}>${typeof icon === "string" ? html`<${Icon} name=${icon} />` : icon}</span>` : null}
     <span class="main"><span class="title">${title}</span>${desc ? html`<span class="desc">${desc}</span>` : null}</span>
     ${end !== undefined || endSub ? html`<span class="end">${end}${endSub ? html`<span class="xs muted">${endSub}</span>` : null}</span>` : null}${children}`;
-  if (href) return html`<a class="item" href=${href}>${inner}</a>`;
+  if (href) return html`<a class="item" href=${href} onClick=${onClick}>${inner}</a>`;
   if (onClick) return html`<button type="button" class="item" onClick=${onClick}>${inner}</button>`;
   return html`<div class="item">${inner}</div>`;
 };

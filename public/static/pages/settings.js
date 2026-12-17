@@ -334,7 +334,8 @@ export function Migration() {
     acoes_aplicadas: "Ações do Cockpit aplicadas", categorias_pai: "Categorias principais" };
   return html`<div class="stack" style="max-width:760px"><${Back} />
     <div class="card stack-sm"><h3>Atualização dos dados</h3>
-      <p class="small muted">Feita em ${f.dmy(data.executada_em)}. Nada foi apagado: as tabelas antigas ficaram guardadas no banco.</p>
+      <p class="small muted">${data.lancamentos_antes ? `Feita em ${f.dmy(data.executada_em)}. Nada foi apagado: as tabelas antigas ficaram guardadas no banco.`
+        : `Banco criado em ${f.dmy(data.executada_em)}: não havia dados antigos para converter.`}</p>
       <dl class="kv"><dt>Lançamentos antes</dt><dd>${data.lancamentos_antes}</dd><dt>Lançamentos depois</dt><dd>${data.lancamentos_depois}</dd>
         ${Object.entries(labels).filter(([k]) => data[k]).map(([k, l]) => html`<dt>${l}</dt><dd>${data[k]}</dd>`)}</dl></div>
     ${data.saldos?.length ? html`<div class="card"><div class="card-head"><h3>Saldo de cada conta</h3><span class="small muted">tem de ser igual</span></div>

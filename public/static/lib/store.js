@@ -112,3 +112,4 @@ export function openSheet(render, opts = {}) {
   });
 }
 export const closeTopSheet = () => state.sheets.at(-1)?.close(undefined);
+export const closeAllSheets = () => state.sheets.slice().reverse().forEach((s) => s.close(undefined));

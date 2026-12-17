@@ -52,7 +52,7 @@ export function Home() {
             <span class="small muted">mês passado ${f.money(c.anterior.resultado)}</span></div>
         </div>
         <div class="stack-sm small muted" style="margin-top:16px">
-          ${pace !== null ? html`<span>Gasto até hoje: <b class="money">${f.money(c.gasto_ate_hoje)}</b> —
+          ${pace !== null ? html`<span>Gasto até hoje: <b class="money">${f.money(c.gasto_ate_hoje)}</b>,${" "}
             <span class=${pace > 0 ? "neg" : "pos"}>${f.money(Math.abs(pace))} ${pace > 0 ? "a mais" : "a menos"}</span> que no mesmo período do mês passado.</span>` : null}
           <span>Média de despesas dos últimos 3 meses: <b class="money">${f.money(c.media_3m.despesas)}</b>.</span>
           ${m.despesas > m.despesas_pagas ? html`<span>Já pago: <b class="money">${f.money(m.despesas_pagas)}</b> de ${f.money(m.despesas)} em despesas.</span>` : null}
@@ -61,7 +61,7 @@ export function Home() {
       <div class="card">
         <div class="card-head"><h3>Receitas × despesas</h3></div>
         <${Bars} series=${[{ name: "Receitas", cls: "a" }, { name: "Despesas", cls: "b" }]}
-          rows=${d.historico.map((h) => ({ label: f.monthAbbr(h.month), title: f.monthLabel(h.month), values: [h.receitas, h.despesas],
+          rows=${fromFirst(d.historico).map((h) => ({ label: f.monthAbbr(h.month), title: f.monthLabel(h.month), values: [h.receitas, h.despesas],
             extra: html`<span>Resultado: <b class=${`money ${h.resultado < 0 ? "neg" : "pos"}`}>${f.money(h.resultado)}</b></span>` }))} />
       </div>
     </div>
@@ -127,4 +127,10 @@ function Welcome() {
       <${Item} icon="upload" title="Importar extrato ou fatura (OFX)" desc="A conta é criada a partir do arquivo" href="#/ajustes/importar" />
       <${Item} icon="plus" title="Lançar uma despesa ou receita" onClick=${() => openEntry()} />
     </div></div>`;
+}
+
+/** Os meses a partir do primeiro com movimento (antes disso o gráfico só teria barras vazias). */
+function fromFirst(rows) {
+  const i = rows.findIndex((h) => Number(h.receitas) || Number(h.despesas));
+  return i > 0 ? rows.slice(i) : rows;
 }
