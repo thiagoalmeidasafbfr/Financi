@@ -22,7 +22,7 @@ junta os avisos.
 - **Lançamentos**: receitas, despesas e transferências do mês (ou de um período), com busca e filtros por tipo,
   situação (pago, pendente, atrasado), conta, categoria e período; totais; pagar em um toque (com Desfazer);
   excluir pela lixeira da linha (no computador) ou **Selecionar** vários e excluir ou categorizar de uma vez; fila
-  **Para revisar** dos importados; exportar CSV.
+  **Para revisar** dos importados; **Importar** e **Exportar** planilha (.xlsx) ou CSV.
 - **O formulário do +**: despesa, receita ou transferência; valor, descrição (a categoria vem sozinha pelos
   lançamentos parecidos e pelas regras), categoria e subcategoria, conta ou cartão, data (competência), vencimento,
   pago/pendente e observação. **Falar**: diga "gastei 45 reais no mercado ontem" ou "recebi 3 mil de salário dia
@@ -77,7 +77,7 @@ junta os avisos.
   fecha, importados para revisar. Dispensar some com o aviso até a situação mudar; em **Perfil e avisos** você
   escolhe quais quer.
 - **Ajustes**: aparência (automático, claro, escuro); perfil (nome) e avisos; importar extratos OFX ou CSV e a
-  planilha de planejamento, com histórico e desfazer; categorias e subcategorias; regras de categorização; pessoas;
+  planilha (.xlsx), com prévia, histórico e desfazer; categorias e subcategorias; regras de categorização; pessoas;
   acesso (senha e Face ID); **Backup** (baixa todos os dados num arquivo JSON e restaura a partir dele, digitando
   RESTAURAR; a senha e o Face ID não vão no arquivo); **Apagar todos os dados** (oferece baixar o backup antes,
   mostra o que existe e só apaga digitando APAGAR; ficam a senha e o Face ID, e as categorias voltam ao padrão).
@@ -105,9 +105,21 @@ junta os avisos.
   as palavras-chave padrão (UBER, IFOOD, POSTO, NETFLIX, SALARIO…); por fim a IA (Claude), se `ANTHROPIC_API_KEY`
   estiver configurada. O que fica com pouca confiança vai para **Para revisar**.
 - **Planilha (.xlsx)**: **Baixar modelo** gera as abas *Recorrentes*, *Lançamentos* (inclusive compras parceladas
-  no cartão), *Empréstimos* e *Orçamento*, com listas das categorias e contas. Modo **Adicionar** (ignora o que já
-  existe igual) ou **Substituir a anterior** (o que ainda está pendente das planilhas anteriores, nas abas enviadas,
-  sai antes; o histórico pago fica). Também lê as abas do modelo antigo (Previstos, Atrasos, Dívidas).
+  no cartão), *Empréstimos* e *Orçamento*, com listas das categorias (como "Alimentação > Supermercado") e contas.
+  Também lê as abas do modelo antigo (Previstos, Atrasos, Dívidas) e uma planilha qualquer com colunas Data,
+  Descrição e Valor. Antes de gravar, a **prévia** mostra o que vai entrar, o que já está no app e o que mudou.
+  - **Adicionar** (padrão): só entra o que ainda não está no app; importar o mesmo arquivo de novo não repete nada.
+    Duas linhas iguais (dois cafés no mesmo dia) entram as duas.
+  - **Atualizar no app os alterados**: aplica as mudanças feitas nas linhas exportadas daqui.
+  - **Substituir a anterior** (em Ajustes): o que ainda está pendente das planilhas anteriores, nas abas enviadas,
+    sai antes; o histórico pago fica.
+  - Em **Lançamentos → Importar** (só despesas e receitas) ou **Ajustes → Importar** (o planejamento todo);
+    **Desfazer** tira o que a importação criou.
+- **Exportar planilha**: em **Lançamentos → Exportar**, as despesas e receitas do filtro da tela saem no mesmo
+  formato da aba *Lançamentos* do modelo, com Observação e um **Código** por linha. Dá para editar no Excel ou
+  Google Planilhas, acrescentar linhas no fim (com o Código vazio) e importar de volta: o Código reconhece cada
+  linha, mesmo alterada. Estorno sai como Tipo "Estorno"; parcelas como "3/10". Transferências e pagamentos de
+  fatura ficam só no CSV.
 
 Exportar o extrato: no app ou internet banking, **Extrato** (conta) ou **Fatura** (cartão) → **Exportar** → formato
 **OFX** (às vezes chamado "Money" ou "Quicken") ou, se não houver, **CSV**. Quando o banco oferece os dois, prefira
@@ -231,7 +243,8 @@ ruff check .
 
 - `tests/test_*.py`: cálculos (saldos, transferências, faturas, parcelas, recorrências, empréstimos, orçamento,
   aviso a 75%, metas e o plano, relatórios, o Mês a mês), importação de OFX, de CSV (formatos de vários bancos) e da
-  planilha, migração de um banco no formato antigo (saldos preservados), excluir vários, apagar tudo, insights e a
+  planilha, exportar a planilha e importar de volta (prévia, adicionar, atualizar, estorno, código de outro banco,
+  planilha própria), migração de um banco no formato antigo (saldos preservados), excluir vários, apagar tudo, insights e a
   comparação até a mesma data, avisos do sino e perfil, histórico e ritmo das metas, backup ida e volta (inclusive
   arquivos inválidos) e assistente e recibo com um cliente de IA falso.
 - `tests/e2e/`: o app num navegador de verdade (Playwright), a partir de um banco vazio: cadastrar conta e cartão,
@@ -239,7 +252,7 @@ ruff check .
   recorrência "deste em diante", mudar o aluguel no Mês a mês (só um mês, dali em diante, excluir um mês, encerrar),
   excluir um e vários, importar fatura em CSV, aviso de orçamento a 75%, frases faladas e lançar falando (microfone
   simulado), recibo e assistente (IA simulada), ler uma lição, meta atingida com comemoração, baixar e restaurar o
-  backup, abrir todas as telas, usar no celular e apagar todos os dados, conferindo saldos e faturas pela API.
+  backup, exportar a planilha, editar e importar de volta (com desfazer), abrir todas as telas, usar no celular e apagar todos os dados, conferindo saldos e faturas pela API.
   Precisa do navegador:
   `playwright install chromium` (sem ele, esses testes são pulados).
 

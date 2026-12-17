@@ -78,9 +78,16 @@ def undo_import(iid: int, db: Session = Depends(get_session)):
 
 @router.get("/imports/template")
 def template(db: Session = Depends(get_session)):
-    return Response(sheet.build_template(db),
-                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    return Response(sheet.build_template(db), media_type=sheet.XLSX,
                     headers={"Content-Disposition": 'attachment; filename="financi-planilha.xlsx"'})
+
+
+@router.post("/imports/sheet/preview")
+async def preview_sheet(file: UploadFile = File(...), mode: str = Form("adicionar"), db: Session = Depends(get_session),
+                        day: date = Depends(today)):
+    """Lê a planilha sem gravar nada: o que entraria, o que já está no app, o que mudou e os avisos."""
+    content = await _read(file)
+    return sheet.preview_workbook(db, content, file.filename or "planilha.xlsx", day, mode).__dict__
 
 
 @router.post("/imports/sheet")

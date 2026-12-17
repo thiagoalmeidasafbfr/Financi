@@ -8,6 +8,7 @@ import { changed, getState, openSheet, toast, useData, useStore } from "../lib/s
 import {
   AccountSelect, AsyncButton, Badge, CategorySelect, Empty, ErrorBox, Field, Icon, Item, Loading, Seg, Sheet, Switch, confirm,
 } from "../ui/components.js";
+import { SheetImporter } from "./sheetio.js";
 
 // ------------------------------------------------------------ tema
 const THEME_KEY = "financi-tema";
@@ -31,7 +32,7 @@ export function Settings() {
       <p class="xs muted" style="margin-top:8px">No celular, use “Adicionar à Tela de Início” no navegador para abrir o Financi como app.</p></div>
     <div class="card"><div class="list">
       <${Item} href="#/ajustes/perfil" icon="bell" title="Perfil e avisos" desc=${profileDesc(profile)} />
-      <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX ou CSV do banco e do cartão, planilha de planejamento, histórico e desfazer" />
+      <${Item} href="#/ajustes/importar" icon="upload" title="Importar extratos e planilha" desc="OFX ou CSV do banco e do cartão, planilha (.xlsx), histórico e desfazer" />
       <${Item} href="#/ajustes/categorias" icon="tag" title="Categorias" desc=${`${categories.length} principais, com subcategorias`} />
       <${Item} href="#/ajustes/regras" icon="sparkle" title="Regras de categorização" desc="Como os lançamentos importados recebem categoria" />
       <${Item} href="#/ajustes/pessoas" icon="user" title="Pessoas" desc=${people.length ? people.map((p) => p.name).join(", ") : "Titulares das contas (para filtrar por pessoa)"} />
@@ -566,35 +567,9 @@ function ImportResult({ r }) {
 }
 
 function SheetImport() {
-  const [mode, setMode] = useState("adicionar");
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const send = async (file) => {
-    if (!file) return;
-    if (mode === "substituir" && !(await confirm({ title: "Substituir", danger: true, ok: "Substituir",
-      message: "O que veio de importações anteriores da planilha (recorrências, lançamentos, empréstimos e orçamento) é trocado pelo conteúdo deste arquivo." }))) return;
-    setBusy(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("mode", mode);
-    try { setResult(await api.post("/api/imports/sheet", fd)); changed(); } catch { setResult(null); }
-    setBusy(false);
-  };
   return html`<div class="card stack">
-    <div class="card-head" style="margin:0"><h3>Planilha de planejamento (.xlsx)</h3><a class="btn sm" href="/api/imports/template" download><${Icon} name="download" />Baixar modelo</a></div>
-    <p class="small muted">Traga recorrências (salário, aluguel…), lançamentos e compras parceladas, empréstimos e orçamento de uma vez:
-      baixe o modelo, preencha no Excel ou Google Planilhas e envie aqui.</p>
-    <${Seg} value=${mode} onChange=${setMode} options=${[["adicionar", "Adicionar"], ["substituir", "Substituir a anterior"]]} />
-    <label class="dropzone"><input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange=${(e) => { send(e.target.files[0]); e.target.value = ""; }} />
-      <b>${busy ? "Importando…" : "Enviar planilha"}</b></label>
-    ${result ? html`<div class="stack-sm small">
-      <b>Importado: ${[["recorrentes", "recorrências"], ["lancamentos", "lançamentos"], ["emprestimos", "empréstimos"], ["orcamento", "limites de orçamento"]]
-        .filter(([k]) => result[k]).map(([k, l]) => `${result[k]} ${l}`).join(", ") || "nada"}</b>
-      ${result.removidos ? html`<span class="muted">${result.removidos} itens da importação anterior removidos.</span>` : null}
-      ${result.ignorados ? html`<span class="muted">${result.ignorados} linhas ignoradas.</span>` : null}
-      ${result.categorias_criadas?.length ? html`<span class="muted">Categorias criadas: ${result.categorias_criadas.join(", ")}.</span>` : null}
-      ${result.avisos?.map((a) => html`<span class="warn">${a}</span>`)}
-    </div>` : null}
+    <div class="card-head" style="margin:0"><h3>Planilha (.xlsx)</h3></div>
+    <${SheetImporter} planning />
   </div>`;
 }
 

@@ -8,6 +8,7 @@ import {
   AccountSelect, AsyncButton, Empty, ErrorBox, Field, Icon, Item, Loading, MonthNav, Seg, Sheet, categoryLabel, confirm,
 } from "../ui/components.js";
 import { TxGroups, deleteTx } from "../ui/txlist.js";
+import { openExport, openSheetImport } from "./sheetio.js";
 
 const PAGE = 200;
 
@@ -64,7 +65,13 @@ export function Transactions({ route }) {
     flt.period === "custom" && ["period", `${f.dmy(flt.start) || "início"} a ${f.dmy(flt.end) || "hoje"}`],
   ].filter(Boolean);
 
-  const exportUrl = withPerson(`/api/transactions/export.csv${qs(apiFilters(flt))}`, person);
+  const others = active.filter(([k]) => k !== "period").length;
+  const exp = {
+    xlsx: withPerson(`/api/transactions/export.xlsx${qs(apiFilters(flt))}`, person),
+    csv: withPerson(`/api/transactions/export.csv${qs(apiFilters(flt))}`, person),
+    what: `${flt.period === "mes" ? `Os lançamentos de ${f.monthLabel(flt.month)}` : flt.period === "tudo" ? "Todos os lançamentos"
+      : `Os lançamentos de ${f.dmy(flt.start) || "o início"} a ${f.dmy(flt.end) || "hoje"}`}${others || flt.q ? ", com os filtros escolhidos" : ""}.`,
+  };
   const toggleSelecting = () => { setSelecting(!selecting); setSelected(new Set()); };
   const t = data?.totals;
   return html`<div class="stack">
@@ -74,11 +81,11 @@ export function Transactions({ route }) {
         <input class="input search" type="search" placeholder="Buscar" aria-label="Buscar descrição ou observação" value=${q} onInput=${(e) => setQ(e.target.value)} />
         <button class=${`btn ${panel || active.length ? "primary" : ""}`} onClick=${() => setPanel(!panel)}><${Icon} name="filter" />Filtros${active.length ? ` (${active.length})` : ""}</button>
         ${selecting ? html`<button class="btn mobile-only" onClick=${toggleSelecting}>Cancelar</button>`
-          : html`<button class="icon-btn mobile-only" aria-label="Mais ações" onClick=${() => moreActions(toggleSelecting, exportUrl)}><${Icon} name="more" /></button>`}
+          : html`<button class="icon-btn mobile-only" aria-label="Mais ações" onClick=${() => moreActions(toggleSelecting, exp)}><${Icon} name="more" /></button>`}
       </div>
       <button class="btn desktop-only" onClick=${toggleSelecting}>${selecting ? "Cancelar" : "Selecionar"}</button>
-      <a class="btn ghost desktop-only" href="#/ajustes/importar"><${Icon} name="upload" />Importar</a>
-      <a class="btn ghost desktop-only" href=${exportUrl} download><${Icon} name="download" />CSV</a>
+      <button class="btn ghost desktop-only" onClick=${openSheetImport}><${Icon} name="upload" />Importar</button>
+      <button class="btn ghost desktop-only" onClick=${() => openExport(exp)}><${Icon} name="download" />Exportar</button>
     </div>
 
     ${panel ? html`<div class="card form">
@@ -175,10 +182,10 @@ function SelectionBar({ selected, items, onAll, onDone }) {
 export const transactionsHref = (query) => href("/lancamentos", query);
 
 /** No celular, as ações menos usadas ficam num menu. */
-const moreActions = (toggleSelecting, exportUrl) => openSheet((close) => html`<${Sheet} title="Lançamentos" close=${close}>
+const moreActions = (toggleSelecting, exp) => openSheet((close) => html`<${Sheet} title="Lançamentos" close=${close}>
   <div class="list">
     <${Item} icon="check" title="Selecionar vários" desc="Para excluir ou mudar a categoria de uma vez" onClick=${() => { close(); toggleSelecting(); }} />
-    <${Item} icon="upload" title="Importar extrato ou planilha" href="#/ajustes/importar" onClick=${() => close()} />
-    <a class="item" href=${exportUrl} download onClick=${() => close()}><span class="dot"><${Icon} name="download" /></span>
-      <span class="main"><span class="title">Exportar CSV</span><span class="desc">Os lançamentos filtrados</span></span></a>
+    <${Item} icon="upload" title="Importar planilha" desc="Despesas e receitas de uma planilha (.xlsx)" onClick=${() => { close(); openSheetImport(); }} />
+    <${Item} icon="bank" title="Importar extrato do banco" desc="OFX ou CSV da conta ou do cartão" href="#/ajustes/importar" onClick=${() => close()} />
+    <${Item} icon="download" title="Exportar" desc="Planilha (.xlsx) ou CSV dos lançamentos filtrados" onClick=${() => { close(); openExport(exp); }} />
   </div><//>`);

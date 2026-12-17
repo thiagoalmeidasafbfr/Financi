@@ -14,10 +14,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 
 import httpx
 import pytest
+from openpyxl import load_workbook
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -302,6 +304,42 @@ def test_backup_baixa_e_restaura(page, tmp_path):
     expect(page.locator(".toast")).to_contain_text("Backup restaurado")
     assert not api(page, "/api/transactions?q=Depois%20do%20backup")["items"]
     assert len(api(page, "/api/transactions?limit=2000")["items"]) == before["fin_transactions"]
+
+
+def test_planilha_exporta_e_importa_de_volta(page, tmp_path):
+    go(page, "lancamentos?period=tudo")
+    page.get_by_role("button", name="Exportar").click()
+    with page.expect_download() as d:
+        sheet(page).get_by_text("Planilha do Excel (.xlsx)").click()
+    path = tmp_path / "lancamentos.xlsx"
+    d.value.save_as(path)
+    assert d.value.suggested_filename == f"lancamentos-{TODAY}.xlsx"
+
+    # no "Excel": muda o valor de uma linha e acrescenta outra no fim
+    wb = load_workbook(path)
+    ws = wb["Lançamentos"]
+    assert [c.value for c in ws[1]][:5] == ["Data", "Descrição", "Tipo", "Categoria", "Valor (R$)"]
+    row = ws[3]
+    edited_id, new_value = int(row[10].value.split("-")[0]), row[4].value + 10
+    row[4].value = new_value
+    ws.append([date.fromisoformat(TODAY), "Feira da planilha", "Despesa", "Supermercado", 55.5, "Banco", "Sim"])
+    wb.save(path)
+
+    page.get_by_role("button", name="Importar").click()
+    s = sheet(page)
+    s.locator("input[type=file]").set_input_files(str(path))
+    expect(s.get_by_text("Feira da planilha")).to_be_visible()
+    expect(s.get_by_text(re.compile(r"^valor: "))).to_be_visible()
+    s.get_by_text(re.compile("Atualizar no app")).click()
+    s.get_by_role("button", name="Adicionar 1 e atualizar 1").click()
+    expect(s.locator(".alert")).to_contain_text("Entrou 1 lançamento. 1 lançamento atualizado.")
+    assert api(page, "/api/transactions?q=Feira%20da%20planilha")["items"][0]["amount"] == -55.5
+    assert abs(api(page, f"/api/transactions/{edited_id}")["amount"]) == new_value
+
+    s.get_by_role("button", name="Desfazer").click()  # tira só o que entrou
+    expect(page.locator(".toast")).to_contain_text("Importação desfeita")
+    assert not api(page, "/api/transactions?q=Feira%20da%20planilha")["items"]
+    page.keyboard.press("Escape")
 
 
 def test_recorrencia_alterada_dali_em_diante(page):
