@@ -22,6 +22,9 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 TODAY = "2026-11-15"
+# uma imagem PNG de 1×1 (o conteúdo não importa: a leitura do recibo é simulada)
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478"
+                    "9c63f8ffff3f0005fe02fe0def46b80000000049454e44ae426082")
 NOW = "2026-11-15T12:00:00-03:00"
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -379,10 +382,109 @@ def test_aviso_de_orcamento_a_75_por_cento(page):
     expect(page.locator(".budget-alert", has_text="Alimentação")).to_be_visible()  # no orçamento continua
 
 
+def test_entende_frases_faladas(page):
+    got = page.evaluate("""async () => {
+      const { parseSpoken } = await import("/static/lib/spoken.js");
+      return ["gastei 45 reais e 90 centavos no mercado ontem", "recebi 3 mil de salário dia 5",
+              "comprei um tênis de trezentos reais em três vezes", "padaria doze e cinquenta",
+              "pix de R$ 1.250,00 para o encanador"].map((s) => parseSpoken(s, "2026-11-15"));
+    }""")
+    assert got[0] == {"date": "2026-11-14", "amount": 45.9, "kind": "despesa", "description": "Mercado"}
+    assert got[1] == {"date": "2026-11-05", "amount": 3000, "kind": "receita", "description": "Salário"}
+    assert got[2] == {"installments": 3, "amount": 300, "kind": "despesa", "description": "Tênis"}
+    assert got[3] == {"amount": 12.5, "kind": "despesa", "description": "Padaria"}
+    assert got[4] == {"amount": 1250, "kind": "despesa", "description": "Pix para o encanador"}
+
+
+FAKE_MIC = """() => { window.SpeechRecognition = window.webkitSpeechRecognition = class {
+  start() { setTimeout(() => { this.onresult?.({ results: [[{ transcript: "almoço 32 reais e 50 centavos ontem" }]] }); this.onend?.(); }, 50); }
+  stop() { this.onend?.(); } }; }"""
+
+
+def test_lanca_falando(browser, base_url, errors):
+    """O microfone é simulado: o navegador "ouve" a frase e o formulário se preenche; a pessoa confere e salva."""
+    ctx, pg = new_page(browser, base_url, errors, viewport={"width": 1280, "height": 860})
+    try:
+        ctx.add_init_script(script=f"({FAKE_MIC})()")
+        pg.goto("/#/inicio")
+        s = new_entry(pg)
+        s.get_by_role("button", name="Falar").click()
+        expect(s.locator(".capture-note")).to_contain_text("Ouvi “almoço 32 reais e 50 centavos ontem”")
+        expect(field(s, "Valor")).to_have_value("32,50")
+        expect(field(s, "Descrição")).to_have_value("Almoço")
+        field(s, "Conta ou cartão").select_option(label="Banco")
+        s.get_by_role("button", name="Salvar").click()
+        done(pg, "Lançamento salvo")
+        t = next(t for t in api(pg, "/api/transactions?q=Almo%C3%A7o")["items"])
+        assert t["amount"] == -32.5 and t["date"] == "2026-11-14"
+    finally:
+        ctx.close()
+    assert errors == []
+
+
+def ai_on(pg):
+    """Liga a IA só na tela (o servidor de teste não tem chave): status, recibo e assistente respondem simulados."""
+    def status(route):
+        r = route.fetch()
+        route.fulfill(response=r, json={**r.json(), "ai": True})
+    pg.route("**/api/status", status)
+    pg.route("**/api/receipt", lambda route: route.fulfill(json={
+        "kind": "despesa", "amount": 187.9, "date": "2026-11-14", "description": "Mercado Bom Preço", "category_id": None}))
+    pg.route("**/api/assistant", lambda route: route.fulfill(json={
+        "reply": "Você gastou **R$ 50,00** em Supermercado.\n- Mercado: R$ 50,00\n\nDefina um limite no Orçamento."}))
+
+
+def test_lanca_pela_foto_do_recibo(browser, base_url, errors):
+    ctx, pg = new_page(browser, base_url, errors, viewport={"width": 1280, "height": 860})
+    try:
+        ai_on(pg)
+        pg.goto("/#/inicio")
+        s = new_entry(pg)
+        s.locator("input[type=file]").set_input_files(files=[{"name": "recibo.png", "mimeType": "image/png", "buffer": PNG}])
+        expect(s.locator(".capture-note")).to_contain_text("Campos preenchidos pela foto")
+        expect(field(s, "Valor")).to_have_value("187,90")
+        expect(field(s, "Descrição")).to_have_value("Mercado Bom Preço")
+        expect(field(s, "Data")).to_have_value("2026-11-14")
+    finally:
+        ctx.close()
+    assert errors == []
+
+
+def test_assistente_responde(browser, base_url, errors):
+    ctx, pg = new_page(browser, base_url, errors, viewport={"width": 1280, "height": 860})
+    try:
+        ai_on(pg)
+        pg.goto("/#/aprender")
+        pg.get_by_role("button", name=re.compile("Pergunte sobre o seu dinheiro")).click()
+        s = sheet(pg)
+        s.get_by_role("button", name="Para onde foi meu dinheiro este mês?").click()
+        expect(s.locator(".bubble.user")).to_have_text("Para onde foi meu dinheiro este mês?")
+        answer = s.locator(".bubble.assistant").last
+        expect(answer.locator("b")).to_have_text("R$ 50,00")
+        expect(answer.locator("li")).to_have_text("Mercado: R$ 50,00")
+        s.get_by_role("button", name="Nova conversa").click()
+        expect(s.locator(".bubble")).to_have_count(0)
+    finally:
+        ctx.close()
+    assert errors == []
+
+
+def test_le_uma_licao(page):
+    go(page, "aprender")
+    page.get_by_role("link", name="A regra 50/30/20").click()
+    expect(page.get_by_role("heading", name="A regra 50/30/20")).to_be_visible()
+    page.get_by_role("button", name=re.compile("Concluir")).click()
+    expect(page).to_have_url(re.compile("#/aprender/montar-orcamento"))
+    go(page, "aprender")
+    expect(page.locator(".lesson-row.read")).to_have_count(1)
+
+
 ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "contas/cartoes", "contas/emprestimos",
           "planejamento", "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
-          "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao", "ajustes",
-          "ajustes/importar", "ajustes/categorias", "ajustes/regras", "ajustes/pessoas", "ajustes/apagar"]
+          "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao",
+          "relatorios?view=geral&per=semana", "relatorios?view=geral&per=ano", "aprender", "aprender/reserva-de-emergencia",
+          "ajustes", "ajustes/perfil", "ajustes/importar", "ajustes/categorias", "ajustes/regras", "ajustes/pessoas",
+          "ajustes/apagar"]
 
 
 def test_todas_as_telas_abrem_sem_erro(page, errors):

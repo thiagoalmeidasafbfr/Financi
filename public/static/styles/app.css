@@ -604,3 +604,15 @@ a.catbar:hover { background: linear-gradient(var(--card-2), var(--card-2)) no-re
 .ask-row > svg.i:first-child { color: var(--accent); }
 .ask-row > svg.i:last-child { color: var(--muted); }
 .lesson-title { font: 600 clamp(32px, 8vw, 44px)/1.02 var(--display); margin: 0; }
+
+/* ------------------------------------------------------------ lançar falando ou pela foto */
+.capture { display: flex; gap: var(--space-2); }
+.capture-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--pill); border: 1.5px dashed var(--line-strong); background: transparent; color: var(--text); font: inherit; font-weight: 600; font-size: var(--text-sm); cursor: pointer; }
+.capture-btn:hover { background: var(--card); }
+.capture-btn:disabled { opacity: .6; cursor: default; }
+.capture-btn.on { background: var(--orange-400); border: 1.5px solid var(--orange-400); color: #fff; animation: listening 1.2s infinite; }
+.capture-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); background: var(--accent-soft); color: var(--text); font-size: var(--text-sm); line-height: 1.4; }
+.capture-note > svg.i { color: var(--accent); flex: none; }
+.capture-note.neg { background: var(--neg-soft); }
+.capture-note.neg > svg.i { color: var(--neg); }
+.spinner.sm { width: 18px; height: 18px; border-width: 2px; flex: none; }
