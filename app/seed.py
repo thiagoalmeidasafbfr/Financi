@@ -1,10 +1,10 @@
-"""Categorias e regras de partida (as regras aprendidas com as correções do usuário têm prioridade)."""
-from sqlalchemy import select
+"""Categorias e regras de partida de um banco novo (as regras aprendidas com as correções têm prioridade)."""
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .models import Category, Rule
 
-# (grupo, tipo, [categorias])
+# (categoria-pai ou None, tipo, [subcategorias]); sem pai, cada nome vira uma categoria principal
 CATEGORIES = [
     ("Moradia", "despesa", ["Aluguel", "Condomínio", "Energia", "Água", "Gás", "Internet e TV", "IPTU", "Manutenção da casa"]),
     ("Alimentação", "despesa", ["Supermercado", "Restaurantes", "Delivery", "Padaria e café"]),
@@ -12,21 +12,20 @@ CATEGORIES = [
                                "Manutenção do carro", "Seguro do carro"]),
     ("Saúde", "despesa", ["Plano de saúde", "Farmácia", "Consultas e exames"]),
     ("Educação", "despesa", ["Escola", "Cursos e livros"]),
-    ("Filhos", "despesa", ["Filhos"]),
     ("Lazer", "despesa", ["Lazer e passeios", "Viagens"]),
     ("Compras", "despesa", ["Roupas", "Casa e utilidades", "Eletrônicos", "Compras online"]),
     ("Assinaturas", "despesa", ["Streaming e apps", "Telefone"]),
     ("Cuidados pessoais", "despesa", ["Beleza e cuidados", "Academia"]),
-    ("Pets", "despesa", ["Pets"]),
-    ("Presentes e doações", "despesa", ["Presentes e doações"]),
     ("Impostos e taxas", "despesa", ["Tarifas bancárias", "Impostos", "Juros e encargos"]),
     ("Dívidas", "despesa", ["Parcela de empréstimo", "Consignado", "Financiamento"]),
-    ("Cartões", "despesa", ["Fatura de cartão"]),  # faturas previstas por cartão (fora de Dívidas)
     ("Outros", "despesa", ["Saques", "Outros gastos"]),
-    ("Receitas", "receita", ["Salário", "13º e férias", "Bônus e PLR", "Freelance e extras", "Rendimentos",
-                             "Reembolsos", "Restituição de IR", "Outras receitas"]),
-    ("Transferências", "transferencia", ["Pagamento de fatura", "Transferência entre contas", "Aplicação e resgate"]),
+    (None, "despesa", ["Filhos", "Pets", "Presentes e doações"]),
+    (None, "receita", ["Salário", "13º e férias", "Bônus e PLR", "Freelance e extras", "Rendimentos", "Reembolsos",
+                       "Restituição de IR", "Outras receitas"]),
 ]
+
+# palavras que indicam transferência (pagamento de fatura, aplicação/resgate): não são receita nem despesa
+TRANSFER = "__transferencia__"
 
 # trecho da descrição normalizada (maiúsculas, sem acento) → categoria
 KEYWORDS = {
@@ -66,9 +65,9 @@ KEYWORDS = {
     "Salário": ["SALARIO", "PROVENTOS", "FOLHA DE PAGAMENTO", "PAGTO SALARIO", "REMUNERACAO", "CREDITO DE SALARIO"],
     "Rendimentos": ["RENDIMENTO", "REND PAGO", "JUROS SOBRE CAPITAL", "DIVIDENDOS", "REMUNERACAO APLIC"],
     "Restituição de IR": ["RESTITUICAO", "REST IRPF"],
-    "Pagamento de fatura": ["PAGAMENTO DE FATURA", "PAGTO FATURA", "PGTO FATURA", "PAGAMENTO FATURA", "PAG FATURA",
+    TRANSFER + ":fatura": ["PAGAMENTO DE FATURA", "PAGTO FATURA", "PGTO FATURA", "PAGAMENTO FATURA", "PAG FATURA",
                             "PAGAMENTO RECEBIDO", "PAGAMENTO EFETUADO", "PAGTO CARTAO", "PAG CARTAO CREDITO"],
-    "Aplicação e resgate": ["APLICACAO", "RESGATE", "CDB", "TESOURO DIRETO", "POUPANCA", "INVEST FACIL", "RDB"],
+    TRANSFER + ":aplicacao": ["APLICACAO", "RESGATE", "CDB", "TESOURO DIRETO", "POUPANCA", "INVEST FACIL", "RDB"],
     "Consignado": ["CONSIGNADO", "EMPRESTIMO CONSIG"],
     "Parcela de empréstimo": ["EMPRESTIMO", "PARCELA EMPREST", "CREDITO PESSOAL", "CDC "],
     "Financiamento": ["FINANCIAMENTO", "FINANC VEIC", "CAIXA HABITACAO"],
@@ -76,25 +75,32 @@ KEYWORDS = {
 
 
 def seed(db: Session) -> None:
-    """Cria categorias e regras padrão que ainda não existem (idempotente)."""
-    existing = {(c.name, c.type): c for c in db.scalars(select(Category))}
+    """Cria as categorias e regras de partida num banco sem categorias (não mexe em bancos que já têm dados)."""
+    if db.scalar(select(func.count()).select_from(Category)):
+        return
     order = 0
-    for group, type_, names in CATEGORIES:
+    by_name: dict[str, Category] = {}
+    for parent_name, kind, names in CATEGORIES:
+        parent = None
+        if parent_name:
+            order += 10
+            parent = Category(name=parent_name, kind=kind, sort_order=order)
+            db.add(parent)
         for name in names:
             order += 10
-            if (name, type_) not in existing:
-                c = Category(name=name, group=group, type=type_, sort_order=order)
-                db.add(c)
-                existing[(name, type_)] = c
+            c = Category(name=name, kind=kind, sort_order=order, parent=parent)
+            db.add(c)
+            by_name[name] = c
     db.flush()
-    by_name = {c.name: c for c in existing.values()}
-    have = {(r.pattern, r.match) for r in db.scalars(select(Rule))}
-    for cat_name, words in KEYWORDS.items():
-        cat = by_name.get(cat_name)
-        if not cat:
+    seen = {(r.pattern, r.match) for r in db.scalars(select(Rule))}
+    for target, words in KEYWORDS.items():
+        is_transfer = target.startswith(TRANSFER)
+        cat = None if is_transfer else by_name.get(target)
+        if not is_transfer and cat is None:
             continue
         for w in words:
-            if (w, "contains") not in have:
-                db.add(Rule(pattern=w, match="contains", category_id=cat.id, source="padrao"))
-                have.add((w, "contains"))
-    db.commit()
+            if (w, "contains") not in seen:
+                db.add(Rule(pattern=w, match="contains", category_id=cat.id if cat else None, transfer=is_transfer,
+                            source="padrao"))
+                seen.add((w, "contains"))
+    db.flush()

@@ -1,109 +1,73 @@
-from datetime import date
-
-from app.finance import add_months, month_start
-from tests.conftest import cat_id, upload
-
-TODAY = month_start(date.today())  # noqa: DTZ011
+"""Planejamento: orçamento por categoria, sugestão, metas e compromissos."""
+from tests.conftest import account, cat, ok, tx
 
 
-def add_tx(client, acc, d, amount, desc, cat=None):
-    return client.post("/api/transactions", json={"account_id": acc, "date": d.isoformat(), "amount": amount,
-                                                   "description": desc, "category_id": cat}).json()
+def test_budget_month_view(client):
+    a = account(client)
+    food, market, rest = cat(client, "Alimentação"), cat(client, "Supermercado"), cat(client, "Restaurantes")
+    ok(client.put("/api/budgets", json={"category_id": food, "amount": 1000}))
+    ok(client.put("/api/budgets", json={"category_id": cat(client, "Lazer"), "amount": 300, "month": "2026-11-01"}))
+    tx(client, account_id=a, amount=700, description="Mercado", category_id=market, date="2026-11-03")
+    tx(client, account_id=a, amount=450, description="Jantar", category_id=rest, date="2026-11-08")
+    tx(client, account_id=a, kind="receita", amount=5000, description="Salário", category_id=cat(client, "Salário"), date="2026-11-05")
+    v = ok(client.get("/api/budgets", params={"month": "2026-11-01"}))
+    row = next(r for r in v["rows"] if r["name"] == "Alimentação")
+    assert row["limit"] == 1000 and row["spent"] == 1150 and row["remaining"] == -150 and row["pct"] == 1.15
+    assert {c["name"]: c["spent"] for c in row["children"]}["Supermercado"] == 700
+    assert v["totals"]["limit"] == 1300 and v["totals"]["over"] == ["Alimentação"] and v["income"] == 5000
+    assert v["totals"]["free"] == 3700
+    # dezembro: só o padrão (o de lazer era só de novembro)
+    dec = ok(client.get("/api/budgets", params={"month": "2026-12-01"}))
+    assert dec["totals"]["limit"] == 1000
+    ok(client.put("/api/budgets", json={"category_id": food, "amount": 0}))  # zero remove
+    assert ok(client.get("/api/budgets", params={"month": "2026-12-01"}))["totals"]["limit"] == 0
+    r = client.put("/api/budgets", json={"category_id": cat(client, "Salário"), "amount": 10})
+    assert r.status_code == 400
 
 
-def test_people_accounts_person_filter(client):
-    ana = client.post("/api/people", json={"name": "Ana"}).json()
-    bruno = client.post("/api/people", json={"name": "Bruno"}).json()
-    a1 = client.post("/api/accounts", json={"name": "Conta Ana", "owner_id": ana["id"], "opening_balance": 100}).json()
-    client.post("/api/accounts", json={"name": "Conta Bruno", "owner_id": bruno["id"]})
-    client.post("/api/accounts", json={"name": "Conta conjunta", "opening_balance": 50})
-    assert [a["name"] for a in client.get("/api/accounts", params={"person": ana["id"]}).json()] == ["Conta Ana"]
-    assert [a["name"] for a in client.get("/api/accounts", params={"person": "conjunto"}).json()] == ["Conta conjunta"]
-    assert len(client.get("/api/accounts").json()) == 3
-    add_tx(client, a1["id"], TODAY, -30, "Mercado")
-    assert next(a for a in client.get("/api/accounts").json() if a["id"] == a1["id"])["balance"] == 70
-    assert client.post("/api/people", json={"name": "Ana"}).status_code == 409
+def test_budget_remainder_enters_projection(client):
+    a = account(client, opening_balance=2000)
+    ok(client.put("/api/budgets", json={"category_id": cat(client, "Alimentação"), "amount": 800}))
+    tx(client, account_id=a, amount=300, description="Mercado", category_id=cat(client, "Supermercado"), date="2026-11-03")
+    p = ok(client.get("/api/reports/projection", params={"months": 2}))["months"]
+    assert p[0]["orcamento"] == 500 and p[0]["fim"] == 1200  # 2000 − 300 já gastos − 500 que ainda faltam gastar
+    assert p[1]["orcamento"] == 800 and p[1]["fim"] == 400
+    assert ok(client.get("/api/dashboard"))["previsto_fim_mes"] == 1200
 
 
-def test_budget_month_view_and_suggestion(client):
-    acc = client.post("/api/accounts", json={"name": "Conta"}).json()["id"]
-    sup, sal, fat = cat_id(client, "Supermercado"), cat_id(client, "Salário"), cat_id(client, "Pagamento de fatura")
-    for k in (1, 2, 3):  # três meses fechados antes do atual
-        m = add_months(TODAY, -k)
-        add_tx(client, acc, m, -600 - 30 * k, "Mercado", sup)
-        add_tx(client, acc, m, 8000, "Salário", sal)
-    add_tx(client, acc, TODAY, -400, "Mercado", sup)
-    add_tx(client, acc, TODAY, -2000, "Fatura", fat)  # transferência não conta como gasto
-    client.put("/api/budgets", json=[{"category_id": sup, "amount": 700}, {"category_id": sal, "amount": 8000}])
-    v = client.get("/api/budget").json()
-    row = next(r for r in v["rows"] if r["category_id"] == sup)
-    assert (row["planned"], row["actual"], row["remaining"]) == (700, 400, 300)
-    assert v["totals"]["despesas"] == 400 and all(r["category_id"] != fat for r in v["rows"])
-    # orçamento de um mês específico substitui o padrão
-    client.put("/api/budgets", json=[{"category_id": sup, "month": TODAY.isoformat(), "amount": 900}])
-    assert next(r for r in client.get("/api/budget").json()["rows"] if r["category_id"] == sup)["planned"] == 900
-    sug = {s["name"]: s["amount"] for s in client.get("/api/budget/suggest").json()}
-    assert sug["Supermercado"] == 660 and sug["Salário"] == 8000
+def test_suggest(client):
+    a = account(client)
+    for m in ("08", "09", "10"):
+        tx(client, account_id=a, amount=600, description="Mercado", category_id=cat(client, "Supermercado"), date=f"2026-{m}-10")
+    s = ok(client.get("/api/budgets/suggest", params={"month": "2026-11-01"}))
+    assert s == [{"category_id": cat(client, "Alimentação"), "name": "Alimentação", "amount": 600.0}]
 
 
-def test_debts_cards_projection_and_dashboard(client):
-    upload(client, "cartao.ofx")
-    card = next(a for a in client.get("/api/accounts").json() if a["kind"] == "cartao")
-    client.put(f"/api/accounts/{card['id']}", json={**{k: card[k] for k in ("name", "kind", "owner_id")},
-                                                    "closing_day": 25, "due_day": 5, "credit_limit": 5000})
-    conta = client.post("/api/accounts", json={"name": "Conta", "opening_balance": 10000}).json()["id"]
-    first = add_months(TODAY, -2)
-    loan = client.post("/api/debts", json={"name": "Consignado", "kind": "consignado", "installment": 312.07,
-                                            "monthly_rate": 0.042, "first_due": first.replace(day=5).isoformat(),
-                                            "total_installments": 24}).json()
-    client.post("/api/debts", json={"name": "Acordo cartão antigo", "kind": "acordo", "balance": 2500})
-    # acordo sem prazo, mas com parcela: 1.200 / 500 = 3 parcelas a partir do mês que vem
-    client.post("/api/debts", json={"name": "Acordo loja", "kind": "acordo", "balance": 1200, "installment": 500})
-    ov = client.get("/api/debts/overview").json()
-    d = next(x for x in ov["debts"] if x["id"] == loan["id"])
-    assert d["remaining"] in (21, 22) and d["balance"] > 0
-    assert ov["totals"]["saldo_devedor"] > 2500
-    c = ov["cards"][0]
-    assert c["configured"] and c["future_total"] > 0  # parcelas 4..10 e 3..6 das compras parceladas
-    assert ov["avalanche"][0] == loan["id"]  # juros maior primeiro (o acordo não tem taxa)
-    loja = next(x for x in ov["debts"] if x["name"] == "Acordo loja")
-    assert loja["remaining"] == 3 and loja["end_month"] == add_months(TODAY, 3).isoformat()
-    assert ov["totals"]["parcelas_mes"] == round(312.07 + 500, 2)
-
-    budget_sup = cat_id(client, "Supermercado")
-    client.put("/api/budgets", json=[{"category_id": budget_sup, "amount": 1000},
-                                     {"category_id": cat_id(client, "Salário"), "amount": 6000}])
-    p = client.get("/api/projection", params={"months": 3}).json()
-    assert p["saldo_atual"] == 10000 and len(p["months"]) == 3
-    m1 = p["months"][0]
-    # Supermercado vem do orçamento; as outras categorias do cartão, da média dos meses com extrato
-    assert m1["receitas"] == 6000 and m1["despesas"] > 1000 and m1["fonte_despesas"] == "orçamento + média"
-    assert m1["dividas"] == round(312.07 + 500, 2) and p["months"][2]["dividas"] == round(312.07 + 500, 2)
-    assert m1["saldo"] == round(p["saldo_inicial"] + 6000 - m1["despesas"] - m1["dividas"] - m1["parcelas_cartao"] - m1["pendentes"], 2)
-
-    dash = client.get("/api/dashboard").json()
-    assert dash["saldo_contas"] == 10000 and dash["cards"] and "uncategorized" in dash
-    assert conta
+def test_goals(client):
+    a = account(client, "Poupança viagem", "poupanca", opening_balance=1500)
+    g1 = ok(client.post("/api/goals", json={"name": "Viagem", "target": 6000, "target_date": "2027-11-15", "account_id": a}), 201)["id"]
+    g2 = ok(client.post("/api/goals", json={"name": "Reserva", "target": 10000}), 201)["id"]
+    ok(client.post(f"/api/goals/{g2}/contributions", json={"amount": 2500, "date": "2026-11-01"}), 201)
+    ok(client.post(f"/api/goals/{g2}/contributions", json={"amount": -500}), 201)
+    gs = {g["id"]: g for g in ok(client.get("/api/goals"))}
+    assert gs[g1]["progress"] == 1500 and gs[g1]["pct"] == 0.25 and gs[g1]["months_left"] == 12
+    assert gs[g1]["monthly_needed"] == 375
+    assert gs[g2]["progress"] == 2000 and len(gs[g2]["contributions"]) == 2 and gs[g2]["monthly_needed"] is None
+    r = client.post(f"/api/goals/{g1}/contributions", json={"amount": 10})
+    assert r.status_code == 400  # meta ligada a conta acompanha o saldo
+    assert client.post("/api/goals", json={"name": "", "target": 10}).status_code == 400
 
 
-def test_auth_and_status(client, monkeypatch):
-    import base64
-    assert client.get("/api/status").json()["ai"] is False
-    monkeypatch.setenv("FINANCI_PASSWORD", "s3gredo")
-    assert client.get("/api/people").status_code == 401
-    ok = {"Authorization": "Basic " + base64.b64encode(b"financi:s3gredo").decode()}
-    assert client.get("/api/people", headers=ok).status_code == 200
-    assert client.get("/healthz").status_code == 200
-
-
-def test_averages_use_only_months_with_statements(client):
-    """Com um único mês importado, a média é aquele mês (não dividida por 3)."""
-    acc = client.post("/api/accounts", json={"name": "Conta", "opening_balance": 0}).json()["id"]
-    last = add_months(TODAY, -1)
-    add_tx(client, acc, last, 9000, "Salario", cat_id(client, "Salário"))
-    add_tx(client, acc, last, -600, "Mercado", cat_id(client, "Supermercado"))
-    add_tx(client, acc, last, -150, "Loja qualquer")  # sem categoria também é gasto
-    m1 = client.get("/api/projection", params={"months": 1}).json()["months"][0]
-    assert (m1["receitas"], m1["despesas"], m1["fonte_receitas"]) == (9000, 750, "média")
-    sug = {s["name"]: s["amount"] for s in client.get("/api/budget/suggest").json()}
-    assert sug == {"Salário": 9000, "Supermercado": 600}
+def test_commitments_and_reliefs(client):
+    a = account(client)
+    tx(client, account_id=a, kind="receita", amount=10000, description="Salário", date="2026-11-05", repeat={"frequency": "mensal"})
+    tx(client, account_id=a, amount=2000, description="Aluguel", date="2026-11-10", repeat={"frequency": "mensal"})
+    tx(client, account_id=a, amount=1500, description="Carro", date="2026-11-20", installments=3, paid=False)
+    tx(client, account_id=a, amount=300, description="IPVA", date="2027-01-15", paid=False)
+    tx(client, account_id=a, amount=99, description="Café", date="2026-11-02")  # gasto do dia a dia: não é compromisso
+    c = ok(client.get("/api/commitments", params={"months": 4}))
+    m = c["months"]
+    assert [r["fixas"] for r in m] == [2000] * 4 and [r["parcelas"] for r in m] == [500, 500, 500, 0]
+    assert m[2]["avulsas"] == 300 and m[0]["comprometido"] == 2500 and m[0]["pct"] == 0.25 and m[0]["livre"] == 7500
+    assert c["reliefs"][0]["label"] == "Carro" and c["reliefs"][0]["from_month"] == "2027-02-01"
+    assert {d["label"] for d in c["detail"]["fixas"]} == {"Aluguel"}

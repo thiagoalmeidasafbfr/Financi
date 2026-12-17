@@ -4,6 +4,11 @@ target-version = "py312"
 [lint]
 select = ["E", "F", "W", "I", "B", "UP", "BLE", "DTZ"]
 
+[lint.per-file-ignores]
+# o banco de teste é escolhido antes de importar o app; datas fixas nos testes não precisam de fuso
+"tests/conftest.py" = ["E402"]
+"tests/*" = ["DTZ"]
+
 [lint.flake8-bugbear]
 # padrão do FastAPI: dependências e campos de formulário declarados como valor padrão
-extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form"]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]

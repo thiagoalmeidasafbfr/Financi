@@ -3,14 +3,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, auth
+from . import auth, migrations
+from .api import core, imports, money, transactions
+from .core.errors import AppError
 from .db import engine
-from .migrations import init_db
-from .routers import cockpit, core, groupings, planned, planning, quick, transactions
+from .integrations import ai
 
 ROOT = Path(__file__).resolve().parent.parent
 # Arquivos estáticos ficam em public/: no Vercel a CDN os serve direto em /static/...;
@@ -19,18 +21,41 @@ STATIC = ROOT / "public" / "static"
 INDEX = Path(__file__).parent / "index.html"
 SW = Path(__file__).parent / "sw.js"
 
+FIELD_NAMES = {"amount": "valor", "date": "data", "due_date": "vencimento", "account_id": "conta", "category_id": "categoria",
+               "description": "descrição", "kind": "tipo", "name": "nome", "target": "valor da meta",
+               "installment": "parcela", "installments": "parcelas", "total": "nº de parcelas", "monthly_rate": "juros"}
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
+    migrations.upgrade()
     yield
 
 
-app = FastAPI(title="Financi", description="Finanças pessoais: extratos OFX, categorização, planejamento e dívidas",
+app = FastAPI(title="Financi", description="Finanças pessoais: contas, cartões, lançamentos, planejamento e relatórios",
               lifespan=lifespan)
-
-
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+@app.exception_handler(AppError)
+async def app_error(_: Request, exc: AppError):
+    return JSONResponse({"detail": exc.message}, status_code=exc.status)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError):
+    """Erro de formato (campo faltando, número inválido) com mensagem legível."""
+    fields = []
+    for err in exc.errors():
+        loc = [str(x) for x in err.get("loc", ()) if x not in ("body", "query", "path")]
+        if loc:
+            fields.append(FIELD_NAMES.get(loc[-1], loc[-1]))
+    detail = "Confira " + ", ".join(dict.fromkeys(fields)) if fields else "Dados inválidos"
+    return JSONResponse({"detail": detail, "errors": jsonable(exc.errors())}, status_code=422)
+
+
+def jsonable(errors) -> list:
+    return [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in errors]
 
 
 @app.middleware("http")
@@ -60,13 +85,8 @@ def status():
 
 
 app.include_router(auth.router)
-app.include_router(core.router)
-app.include_router(transactions.router)
-app.include_router(planning.router)
-app.include_router(planned.router)
-app.include_router(groupings.router)
-app.include_router(quick.router)
-app.include_router(cockpit.router)
+for module in (core, transactions, money, imports):
+    app.include_router(module.router)
 
 
 if STATIC.is_dir():
