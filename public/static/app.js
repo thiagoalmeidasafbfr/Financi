@@ -90,6 +90,8 @@ function App() {
   const area = route.parts[0] || "inicio";
   const [title, node, back, sub] = screen(route, accounts);
   const home = area === "inicio";
+  // o Mês a mês é uma planilha: usa a largura toda da tela (as outras telas ficam numa coluna confortável de ler)
+  const wide = area === "planejamento" && !["orcamento", "compromissos", "metas"].includes(route.parts[1]);
   useEffect(() => { window.scrollTo(0, 0); }, [route.path]);
   useEffect(() => { document.title = home ? "Financi" : `${title} · Financi`; }, [title]);
   return html`<div class="shell">
@@ -101,7 +103,7 @@ function App() {
       <span class="spacer"></span>
       <a href="#/ajustes" class=${`nav ${area === "ajustes" ? "active" : ""}`}><${Icon} name="settings" />Ajustes</a>
     </aside>
-    <div>
+    <div class=${wide ? "wide" : ""}>
       <${Banner} />
       <header class="topbar">
         ${back ? html`<a class="icon-btn back" href=${back} aria-label="Voltar"><${Icon} name="left" /></a>` : null}
