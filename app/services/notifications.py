@@ -105,11 +105,11 @@ def build(db: Session, person, today: date) -> list[dict]:
             continue
         if g["missing"] <= 0:
             add("metas", "pos", "flag", f"Meta atingida: {g['name']}",
-                f"Você juntou {brl(g['progress'])}. Marque como concluída ou crie a próxima.", "#/planejamento/metas",
+                f"Você juntou {brl(g['progress'])}. Marque como concluída ou crie a próxima.", f"#/planejamento/metas/{g['id']}",
                 "Ver meta", f"{g['id']}:ok")
         elif g["late"]:
             add("metas", "warn", "flag", f"O prazo da meta {g['name']} passou",
-                f"Faltam {brl(g['missing'])}. Defina um novo prazo ou faça um aporte.", "#/planejamento/metas",
+                f"Faltam {brl(g['missing'])}. Defina um novo prazo ou faça um aporte.", f"#/planejamento/metas/{g['id']}",
                 "Ver meta", f"{g['id']}:late:{g['target_date']}")
 
     # sobrou mais que no mês anterior (nos primeiros 10 dias do mês)

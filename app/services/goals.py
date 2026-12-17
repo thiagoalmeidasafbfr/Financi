@@ -2,15 +2,16 @@
 ou a soma dos aportes registrados na própria meta."""
 from __future__ import annotations
 
+import math
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..core import dates
 from ..core.errors import Invalid, NotFound
 from ..core.money import ZERO, D
-from ..models import Account, Goal, GoalContribution
+from ..models import Account, Goal, GoalContribution, Transaction
 from . import ledger, reports
 
 
@@ -104,3 +105,41 @@ def delete_contribution(db: Session, goal: Goal, cid: int) -> None:
         raise NotFound("Aporte não encontrado")
     db.delete(c)
     db.flush()
+
+
+def history(db: Session, goal: Goal, today: date, months: int = 12) -> dict:
+    """Evolução do guardado (fim de cada mês, o mês atual até hoje) e o ritmo dos últimos 3 meses, com a data em
+    que a meta é atingida se o ritmo continuar."""
+    acc = db.get(Account, goal.account_id) if goal.account_id else None
+
+    def at(day: date) -> D:
+        if goal.account_id:
+            if acc is None:
+                return ZERO
+            moved = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+                Transaction.account_id == acc.id, Transaction.paid_at.is_not(None), Transaction.paid_at <= day))
+            return D(acc.opening_balance) + D(moved)
+        return D(db.scalar(select(func.coalesce(func.sum(GoalContribution.amount), 0)).where(
+            GoalContribution.goal_id == goal.id, GoalContribution.date <= day)))
+
+    m0 = dates.month_start(today)
+    # desde o primeiro movimento: o primeiro aporte, ou o primeiro lançamento da conta acompanhada
+    if acc is not None:
+        moved = db.scalar(select(func.min(Transaction.date)).where(Transaction.account_id == acc.id))
+    else:
+        moved = min((c.date for c in goal.contributions), default=None)
+    first = dates.month_start(moved) if moved else dates.month_start(goal.created_at.date()) if goal.created_at else m0
+    start = max(min(first, m0), dates.add_months(m0, -(months - 1)))
+    points = []
+    m = start
+    while m <= m0:
+        points.append({"month": m, "value": at(min(dates.month_end(m), today))})
+        m = dates.add_months(m, 1)
+    now = at(today)
+    pace = ((now - at(dates.shift_months(today, -3))) / 3).quantize(D("0.01"))
+    missing = max(D(goal.target) - now, ZERO)
+    eta = eta_months = None
+    if missing > 0 and pace > 0:
+        eta_months = math.ceil(missing / pace)
+        eta = dates.add_months(m0, eta_months) if eta_months <= 600 else None
+    return {"points": points, "pace": pace, "eta": eta, "eta_months": eta_months if eta else None}

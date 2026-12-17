@@ -71,3 +71,22 @@ def test_commitments_and_reliefs(client):
     assert m[2]["avulsas"] == 300 and m[0]["comprometido"] == 2500 and m[0]["pct"] == 0.25 and m[0]["livre"] == 7500
     assert c["reliefs"][0]["label"] == "Carro" and c["reliefs"][0]["from_month"] == "2027-02-01"
     assert {d["label"] for d in c["detail"]["fixas"]} == {"Aluguel"}
+
+
+def test_goal_history_and_pace(client):
+    """A tela da meta: quanto havia no fim de cada mês, o ritmo dos últimos 3 meses e quando chega nesse ritmo."""
+    g = ok(client.post("/api/goals", json={"name": "Reserva", "target": 3000}), 201)["id"]
+    for day, amount in [("2026-07-20", 400), ("2026-08-20", 300), ("2026-09-20", 300), ("2026-10-20", 300), ("2026-11-10", 300)]:
+        ok(client.post(f"/api/goals/{g}/contributions", json={"amount": amount, "date": day}), 201)
+    h = ok(client.get(f"/api/goals/{g}/history"))
+    assert [(p["month"], p["value"]) for p in h["points"]] == [
+        ("2026-07-01", 400), ("2026-08-01", 700), ("2026-09-01", 1000), ("2026-10-01", 1300), ("2026-11-01", 1600)]
+    # em 15/08 havia 400; hoje 1600: 1200 em 3 meses = 400/mês; faltam 1400 → 4 meses (março)
+    assert h["pace"] == 400 and h["eta_months"] == 4 and h["eta"] == "2027-03-01"
+
+    a = account(client, "Poupança", "poupanca", opening_balance=1000)
+    tx(client, account_id=a, kind="receita", amount=500, description="Guardei", date="2026-10-05")
+    linked = ok(client.post("/api/goals", json={"name": "Carro", "target": 1200, "account_id": a}), 201)["id"]
+    h = ok(client.get(f"/api/goals/{linked}/history"))
+    assert h["points"][-1]["value"] == 1500 and h["eta"] is None  # já atingida
+    assert client.get("/api/goals/999/history").status_code == 404

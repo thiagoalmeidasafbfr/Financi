@@ -1,14 +1,16 @@
-"""Cadastros: pessoas, contas, categorias e regras; perfil, avisos do sino e apagar tudo."""
+"""Cadastros: pessoas, contas, categorias e regras; perfil, avisos do sino, backup e apagar tudo."""
 from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..services import catalog, categorize, notifications, profile, reset, scope
+from ..services import backup, catalog, categorize, notifications, profile, reset, scope
 from .deps import commit, fresh, today
+from .imports import _read
 from .schemas import AccountIn, CategoryIn, PersonIn, ProfileIn, ResetIn, RuleIn
 
 router = APIRouter(prefix="/api", tags=["cadastros"])
@@ -150,3 +152,23 @@ def reset_preview(db: Session = Depends(get_session)):
 def reset_all(body: ResetIn, db: Session = Depends(get_session)):
     """Apaga todos os dados e cadastros (fica só o acesso). Pede a palavra de confirmação."""
     return commit(db, {"removed": reset.wipe(db, body.confirmation)})
+
+
+# ---------------------------------------------------------------- backup
+@router.get("/backup")
+def download_backup(db: Session = Depends(get_session), day: date = Depends(today)):
+    """Todos os dados num arquivo JSON (vai compactado na rede; o navegador salva o JSON)."""
+    return JSONResponse(backup.export(db, day),
+                        headers={"Content-Disposition": f'attachment; filename="financi-backup-{day.isoformat()}.json"'})
+
+
+@router.get("/backup/counts")
+def backup_counts(db: Session = Depends(get_session)):
+    return backup.counts_now(db)
+
+
+@router.post("/backup/restore")
+async def restore_backup(file: UploadFile = File(...), confirmation: str = Form(""), db: Session = Depends(get_session)):
+    """Substitui todos os dados pelos do arquivo (JSON ou JSON compactado). Pede a palavra de confirmação."""
+    data = backup.parse(await _read(file))
+    return commit(db, {"restored": backup.restore(db, data, confirmation)})

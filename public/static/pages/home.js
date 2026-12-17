@@ -99,7 +99,7 @@ export function Home() {
 
     ${activeGoals.length ? html`<div class="card">
       <div class="card-head"><h3>Metas</h3><a class="see-all" href="#/planejamento/metas">Ver todas<${Icon} name="right" /></a></div>
-      <div class="goal-strip">${activeGoals.slice(0, 3).map((g) => html`<a class="goal-mini" key=${g.id} href="#/planejamento/metas">
+      <div class="goal-strip">${activeGoals.slice(0, 3).map((g) => html`<a class="goal-mini" key=${g.id} href=${`#/planejamento/metas/${g.id}`}>
         <${Ring} value=${Number(g.progress)} max=${Number(g.target)} size=${64} stroke=${7} />
         <span class="main"><b class="ellipsis">${g.name}</b><span class="money">${f.money(g.progress)} <span class="muted">de ${f.money(g.target)}</span></span>
           <span class="xs muted">${g.missing > 0 ? (g.monthly_needed ? `${f.money(g.monthly_needed)}/mês até ${f.monthShort(g.target_date)}` : `faltam ${f.money(g.missing)}`) : "meta atingida"}</span></span>
@@ -210,7 +210,7 @@ function NextStep({ d, goals, overdueInvoices, profile }) {
     if (next) return { label: `${next.kind === "receita" ? "Receber" : "Pagar"} ${next.description} ${f.relative(next.date)}`, href: "#/lancamentos?status=pendente", icon: "calendar" };
     if (goals && !goals.some((g) => g.active)) return { label: "Criar uma meta para guardar dinheiro", run: () => openGoalForm(), icon: "flag" };
     const g = (goals || []).find((x) => x.active && x.missing > 0 && !x.account_id);
-    if (g) return { label: `Guardar para ${g.name}${g.monthly_needed ? `: ${f.money(g.monthly_needed)} este mês` : ""}`, href: "#/planejamento/metas", icon: "flag" };
+    if (g) return { label: `Guardar para ${g.name}${g.monthly_needed ? `: ${f.money(g.monthly_needed)} este mês` : ""}`, href: `#/planejamento/metas/${g.id}`, icon: "flag" };
     return { label: "Ver o mês a mês do ano", href: "#/planejamento", icon: "calendar" };
   })();
   const inner = html`<span class="ic"><${Icon} name=${step.icon} /></span>

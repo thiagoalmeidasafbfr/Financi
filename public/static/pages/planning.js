@@ -1,10 +1,10 @@
 // Planejamento: orçamento por categoria, compromissos (recorrentes e parcelamentos) e metas. O Mês a mês fica em monthgrid.js.
-import { html, useState } from "../vendor/preact-htm.js";
+import { html, useEffect, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
 import { go } from "../lib/router.js";
 import { accountName, changed, openSheet, toast, useData, useStore, withPerson } from "../lib/store.js";
-import { Bars } from "../ui/charts.js";
+import { Bars, Line } from "../ui/charts.js";
 import {
   AccountSelect, AsyncButton, Badge, BudgetAlert, CategorySelect, Empty, ErrorBox, Field, Gauge, Icon, Item, Loading, MoneyInput, MonthNav, Progress, Ring,
   Seg, Sheet, Switch, Tabs, categoryLabel, confirm,
@@ -244,6 +244,7 @@ function SeriesForm({ s, close }) {
 // ------------------------------------------------------------ metas
 export function Goals() {
   const { data, error } = useData("/api/goals");
+  useCelebrate(data);
   const active = (data || []).filter((g) => g.active && !(g.pct >= 1));
   const done = (data || []).filter((g) => !g.active || g.pct >= 1);
   const saved = active.reduce((t, g) => t + Number(g.progress), 0);
@@ -293,7 +294,7 @@ function GoalCard({ g }) {
     <div class="row nowrap" style="gap:14px;align-items:flex-start">
       <${Ring} value=${Number(g.progress)} max=${Number(g.target)} size=${72} stroke=${8} />
       <div class="stack-sm grow">
-        <div class="row between nowrap"><b class="ellipsis" style="font-size:17px">${g.name}</b>
+        <div class="row between nowrap"><a class="ellipsis goal-name" href=${`#/planejamento/metas/${g.id}`}>${g.name}</a>
           <button class="icon-btn sm plain" aria-label="Editar meta" onClick=${() => openGoalForm(g)}><${Icon} name="edit" /></button></div>
         <span class="money"><b class="big-num" style="font-size:24px">${f.money(g.progress)}</b> <span class="muted small">de ${f.money(g.target)}</span></span>
         <span class="row" style="gap:6px">${complete ? html`<${Badge} tone="pos">concluída<//>` : !g.active ? html`<${Badge}>pausada<//>`
@@ -309,6 +310,7 @@ function GoalCard({ g }) {
         : html`<button class="btn sm primary" onClick=${() => openContribution(g)}><${Icon} name="plus" />Guardar</button>
           ${g.contributions.length ? html`<button class="btn sm ghost" onClick=${() => setHist(!hist)}>${hist ? "Esconder aportes" : `Aportes (${g.contributions.length})`}</button>` : null}`}
       ${!complete ? html`<button class="btn sm ghost" onClick=${toggle}>${g.active ? "Pausar" : "Retomar"}</button>` : null}
+      <a class="btn sm ghost" href=${`#/planejamento/metas/${g.id}`}>Detalhes</a>
     </div>
     ${hist ? html`<div class="list">${g.contributions.map((c) => html`<div class="item" key=${c.id}><span class=${`dot ${Number(c.amount) < 0 ? "" : "pos"}`}><${Icon} name=${Number(c.amount) < 0 ? "out" : "in"} /></span>
       <span class="main"><span class="title money">${f.signed(c.amount)}</span>
@@ -316,10 +318,127 @@ function GoalCard({ g }) {
   </div>`;
 }
 
-const openContribution = (g) => openSheet((close) => html`<${ContributionForm} g=${g} close=${close} />`);
+// ------------------------------------------------------------ a tela da meta
+const MILESTONES = [[0.25, "Um quarto"], [0.5, "Metade"], [0.75, "Três quartos"], [1, "Meta atingida"]];
 
-function ContributionForm({ g, close }) {
-  const [v, setV] = useState({ amount: null, date: f.today(), notes: "", out: false });
+export function GoalDetail({ id }) {
+  const { data, error } = useData("/api/goals");
+  const { data: hist } = useData(`/api/goals/${id}/history`);
+  useCelebrate(data);
+  if (error && !data) return html`<${ErrorBox} error=${error} />`;
+  if (!data) return html`<${Loading} />`;
+  const g = data.find((x) => x.id === id);
+  if (!g) return html`<${Empty} icon="flag" title="Meta não encontrada"><a class="link" href="#/planejamento/metas">Ver as metas</a><//>`;
+  const progress = Number(g.progress);
+  const target = Number(g.target);
+  const complete = g.pct >= 1;
+  const pace = hist ? Number(hist.pace) : null;
+  const toggle = async () => {
+    await api.put(`/api/goals/${g.id}`, { active: !g.active });
+    toast(g.active ? (complete ? "Meta arquivada" : "Meta pausada") : "Meta retomada");
+    changed();
+  };
+  const removeContribution = async (c) => {
+    if (!(await confirm({ title: "Excluir aporte", ok: "Excluir", danger: true, message: `${f.money(c.amount)} de ${f.dmy(c.date)}.` }))) return;
+    await api.del(`/api/goals/${g.id}/contributions/${c.id}`);
+    changed();
+  };
+  const onTime = hist?.eta && g.target_date ? hist.eta <= f.monthStart(g.target_date) : null;
+  return html`<div class="stack goal-detail">
+    <div class="grid cols-2">
+      <div class=${`card goal-hero ${complete ? "done" : ""}`}>
+        <${Ring} value=${progress} max=${target} size=${132} stroke=${12} label=${g.pct !== null ? f.pct(Math.min(g.pct, 1)) : "—"} />
+        <div class="stack-sm grow" style="min-width:0">
+          <span class="overline">${complete ? "Meta atingida" : !g.active ? "Meta pausada" : g.target_date ? `Até ${f.monthLabel(g.target_date)}` : "Sem prazo"}</span>
+          <h2 class="goal-title">${g.name}</h2>
+          <span><b class="big-num money" style="font-size:30px">${f.money(progress)}</b> <span class="small">de ${f.money(target)}</span></span>
+          ${complete ? null : html`<span class="small">Faltam <b class="money">${f.money(g.missing)}</b>${g.monthly_needed ? html` · plano de <b class="money">${f.money(g.monthly_needed)}</b>/mês` : null}</span>`}
+        </div>
+      </div>
+      <div class="card stack">
+        <div class="card-head"><h3>Marcos</h3><span class="small muted">${MILESTONES.filter(([p]) => g.pct >= p).length} de 4</span></div>
+        <div class="milestones">${MILESTONES.map(([p, label]) => html`<div class=${`milestone ${g.pct >= p ? "on" : ""}`} key=${p}>
+          <span class="tick">${g.pct >= p ? html`<${Icon} name=${p === 1 ? "trophy" : "check"} />` : `${p * 100}%`}</span>
+          <span class="stack-sm"><b>${label}</b><span class="xs muted money">${f.money(target * p)}</span></span></div>`)}</div>
+        <div class="row">
+          ${g.account_id ? html`<a class="btn sm" href=${`#/contas/conta/${g.account_id}`}><${Icon} name="bank" />Conta ${g.account}</a>`
+            : html`<button class="btn sm primary" onClick=${() => openContribution(g)}><${Icon} name="plus" />Guardar</button>
+              <button class="btn sm" onClick=${() => openContribution(g, true)}><${Icon} name="out" />Retirar</button>`}
+          <button class="btn sm ghost" onClick=${() => openGoalForm(g)}><${Icon} name="edit" />Editar</button>
+          <button class="btn sm ghost" onClick=${toggle}>${g.active ? (complete ? "Arquivar" : "Pausar") : "Retomar"}</button>
+        </div>
+      </div>
+    </div>
+
+    ${!complete && hist ? html`<div class="card stack-sm">
+      <div class="card-head"><h3>No seu ritmo</h3></div>
+      ${pace > 0 ? html`<p>Nos últimos 3 meses o guardado cresceu <b class="money">${f.money(pace)}</b> por mês.
+          ${hist.eta ? html` Nesse ritmo, a meta chega em <b>${f.monthLabel(hist.eta)}</b>${onTime === true ? " — dentro do prazo." : onTime === false ? " — depois do prazo." : "."}` : null}</p>
+          ${onTime === false && g.monthly_needed ? html`<p class="small warn">Para chegar em ${f.monthLabel(g.target_date)}, o plano pede ${f.money(g.monthly_needed)} por mês: ${f.money(Number(g.monthly_needed) - pace)} a mais que o ritmo atual. Um prazo maior também resolve.</p>` : null}`
+        : html`<p class="muted">Nos últimos 3 meses o guardado não cresceu. ${g.account_id ? `Transferir para ${g.account} faz a meta andar.` : "Registre um aporte para a meta andar."}</p>`}
+    </div>` : null}
+
+    ${hist?.points?.length >= 2 ? html`<div class="card">
+      <div class="card-head"><h3>Evolução</h3><span class="small muted">guardado no fim de cada mês</span></div>
+      <${Line} points=${hist.points.map((p) => ({ label: f.monthAbbr(p.month), title: f.monthLabel(p.month), value: Number(p.value) }))} />
+    </div>` : null}
+
+    ${!g.account_id ? html`<div class="card">
+      <div class="card-head"><h3>Aportes</h3><span class="small muted">${f.plural(g.contributions.length, "registro", "registros")}</span></div>
+      ${g.contributions.length ? html`<div class="list">${g.contributions.map((c) => html`<div class="item" key=${c.id}>
+        <span class=${`dot ${Number(c.amount) < 0 ? "" : "pos"}`}><${Icon} name=${Number(c.amount) < 0 ? "out" : "in"} /></span>
+        <span class="main"><span class="title money">${f.signed(c.amount)}</span><span class="desc">${f.dmy(c.date)}${c.notes ? ` · ${c.notes}` : ""}</span></span>
+        <button class="icon-btn plain" aria-label="Excluir aporte" onClick=${() => removeContribution(c)}><${Icon} name="trash" /></button></div>`)}</div>`
+        : html`<p class="small muted">Nenhum aporte ainda. Toque em Guardar quando separar dinheiro para esta meta.</p>`}
+    </div>` : null}
+    <${LessonHint} id=${complete ? "metas-em-passos" : "pague-se-primeiro"} />
+  </div>`;
+}
+
+// ------------------------------------------------------------ meta atingida
+const CELEBRATED = "financi-metas-comemoradas";
+const readCelebrated = () => { try { return JSON.parse(localStorage.getItem(CELEBRATED)) || []; } catch { return []; } };
+let celebrating = false;
+
+/** Comemora (uma vez por meta, neste aparelho) quando uma meta ativa chega a 100%. */
+function useCelebrate(goals) {
+  useEffect(() => {
+    if (!goals || celebrating) return;
+    const done = readCelebrated();
+    const g = goals.find((x) => x.active && x.pct >= 1 && !done.includes(x.id));
+    if (!g) return;
+    try { localStorage.setItem(CELEBRATED, JSON.stringify([...done, g.id].slice(-100))); } catch { /* navegação privada */ }
+    celebrating = true;
+    openSheet((close) => html`<${Celebration} g=${g} close=${close} />`).finally(() => { celebrating = false; });
+  }, [goals]);
+}
+
+const CONFETTI = Array.from({ length: 28 }, (_, i) => ({
+  left: (i * 37) % 100, delay: ((i * 53) % 90) / 100, dur: 1.8 + ((i * 29) % 12) / 10, color: ["lime", "purple", "orange", "navy"][i % 4], rot: (i * 47) % 360,
+}));
+
+function Celebration({ g, close }) {
+  const next = () => { close(); openGoalForm(); };
+  return html`<${Sheet} title="" close=${close}>
+    <div class="celebration">
+      <div class="confetti" aria-hidden="true">${CONFETTI.map((c, i) => html`<i key=${i} class=${c.color}
+        style=${`left:${c.left}%;animation-delay:${c.delay}s;animation-duration:${c.dur}s;transform:rotate(${c.rot}deg)`}></i>`)}</div>
+      <span class="trophy"><${Icon} name="trophy" /></span>
+      <h2>Meta atingida!</h2>
+      <p>Você juntou <b class="money">${f.money(g.progress)}</b> para <b>${g.name}</b>.</p>
+      <p class="small muted">Cada aporte contou. Se quiser, arquive esta meta e comece a próxima — o hábito de guardar já está criado.</p>
+      <div class="row" style="justify-content:center">
+        <button class="btn primary" onClick=${next}><${Icon} name="flag" />Criar a próxima meta</button>
+        <a class="btn" href=${`#/planejamento/metas/${g.id}`} onClick=${() => close()}>Ver a meta</a>
+      </div>
+    </div>
+  <//>`;
+}
+
+const openContribution = (g, out = false) => openSheet((close) => html`<${ContributionForm} g=${g} out=${out} close=${close} />`);
+
+function ContributionForm({ g, out = false, close }) {
+  const [v, setV] = useState({ amount: null, date: f.today(), notes: "", out });
   const save = async () => {
     if (!v.amount) return toast("Informe o valor");
     await api.post(`/api/goals/${g.id}/contributions`, { amount: v.out ? -v.amount : v.amount, date: v.date, notes: v.notes.trim() || null });

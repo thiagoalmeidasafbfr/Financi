@@ -12,9 +12,9 @@ import { Learn, Lesson } from "./pages/learn.js";
 import { Loans } from "./pages/loans.js";
 import { Lock } from "./pages/login.js";
 import { MonthGrid } from "./pages/monthgrid.js";
-import { Budget, Commitments, Goals } from "./pages/planning.js";
+import { Budget, Commitments, GoalDetail, Goals } from "./pages/planning.js";
 import { Reports } from "./pages/reports.js";
-import { Access, Categories, Imports, Migration, People, Profile, Reset, Rules, Settings } from "./pages/settings.js";
+import { Access, Backup, Categories, Imports, Migration, People, Profile, Reset, Rules, Settings } from "./pages/settings.js";
 import { Transactions } from "./pages/transactions.js";
 import { Bell } from "./ui/bell.js";
 import { Icon, Loading, PersonSelect, SheetHost, ToastHost } from "./ui/components.js";
@@ -46,6 +46,7 @@ function screen(route, accounts) {
     case "planejamento":
       if (sub === "orcamento") return ["Planejamento", html`<${Budget} route=${route} />`];
       if (sub === "compromissos") return ["Planejamento", html`<${Commitments} route=${route} />`];
+      if (sub === "metas" && id) return ["Meta", html`<${GoalDetail} id=${num(id)} />`, "#/planejamento/metas"];
       if (sub === "metas") return ["Planejamento", html`<${Goals} route=${route} />`];
       return ["Planejamento", html`<${MonthGrid} route=${route} />`];
     case "relatorios": return ["Relatórios", html`<${Reports} route=${route} />`];
@@ -60,6 +61,7 @@ function screen(route, accounts) {
       if (sub === "acesso") return ["Acesso", html`<${Access} />`, "#/ajustes"];
       if (sub === "migracao") return ["Atualização dos dados", html`<${Migration} />`, "#/ajustes"];
       if (sub === "apagar") return ["Apagar dados", html`<${Reset} />`, "#/ajustes"];
+      if (sub === "backup") return ["Backup", html`<${Backup} />`, "#/ajustes"];
       if (sub === "perfil") return ["Perfil e avisos", html`<${Profile} />`, "#/ajustes"];
       return ["Ajustes", html`<${Settings} />`];
     default: return ["Início", html`<${Home} />`];

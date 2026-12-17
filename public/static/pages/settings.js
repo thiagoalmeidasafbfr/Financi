@@ -1,4 +1,5 @@
-// Ajustes: aparência, perfil e avisos, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha) e relatório da migração.
+// Ajustes: aparência, perfil e avisos, acesso, pessoas, categorias, regras, importação (OFX, CSV e planilha), backup,
+// apagar tudo e relatório da migração.
 import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import { BIO_NAME, bioSupported, disableFaceId, enableFaceId, faceIdKey, forgetDevice, hasFaceId, logout } from "../lib/auth.js";
@@ -36,6 +37,9 @@ export function Settings() {
       <${Item} href="#/ajustes/pessoas" icon="user" title="Pessoas" desc=${people.length ? people.map((p) => p.name).join(", ") : "Titulares das contas (para filtrar por pessoa)"} />
       ${status?.auth ? html`<${Item} href="#/ajustes/acesso" icon="face" title="Acesso" desc=${`Senha e ${BIO_NAME}`} />` : null}
       ${migrated ? html`<${Item} href="#/ajustes/migracao" icon="check" title="Atualização dos dados" desc="O que a nova versão converteu e conferiu" />` : null}
+    </div></div>
+    <div class="card"><div class="list">
+      <${Item} href="#/ajustes/backup" icon="download" title="Backup" desc=${lastBackup() ? `Último neste aparelho em ${f.dmy(lastBackup())}` : "Baixar todos os dados num arquivo ou restaurar de um backup"} />
     </div></div>
     <div class="card danger-zone"><div class="list">
       <${Item} href="#/ajustes/apagar" icon="trash" tone="neg" title="Apagar todos os dados" desc="Começar do zero: lançamentos, contas, cartões, orçamentos e metas" />
@@ -101,8 +105,9 @@ export function Reset() {
   return html`<div class="stack" style="max-width:640px">
     <div class="card danger-zone stack">
       <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot neg"><${Icon} name="alert" /></span>
-        <div class="stack-sm"><h2>Isto apaga tudo</h2><p class="muted small">Some de vez: não dá para desfazer. Antes, se quiser guardar uma cópia,
-          exporte os lançamentos em CSV (Lançamentos › Exportar) ou faça um backup do banco.</p></div></div>
+        <div class="stack-sm"><h2>Isto apaga tudo</h2><p class="muted small">Some de vez: não dá para desfazer. Antes, baixe um backup:
+          com ele dá para trazer tudo de volta em Ajustes › Backup.</p>
+          <div><${AsyncButton} cls="btn sm" onClick=${downloadBackup}><${Icon} name="download" />Baixar backup antes<//></div></div></div>
       ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`<dl class="kv">
         ${Object.entries(label).filter(([k]) => data[k]).map(([k, l]) => html`<dt>${l}</dt><dd class="money">${f.number(data[k]).replace(/,00$/, "")}</dd>`)}
         ${Object.keys(label).every((k) => !data[k]) ? html`<dt>Nada cadastrado</dt><dd>—</dd>` : null}</dl>`}
@@ -112,6 +117,110 @@ export function Reset() {
         onInput=${(e) => setWord(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && ready && wipe()} aria-label="Digite APAGAR" /><//>
       <div class="row"><a class="btn" href="#/ajustes">Cancelar</a>
         <${AsyncButton} cls="btn danger fill" disabled=${!ready} onClick=${wipe}><${Icon} name="trash" />Apagar todos os dados<//></div>
+    </div>
+  </div>`;
+}
+
+// ------------------------------------------------------------ backup
+const LAST_BACKUP = "financi-ultimo-backup";
+const lastBackup = () => { try { return localStorage.getItem(LAST_BACKUP); } catch { return null; } };
+const COUNT_LABEL = { lancamentos: ["lançamento", "lançamentos"], contas: ["conta ou cartão", "contas e cartões"],
+  recorrencias: ["recorrência ou parcelamento", "recorrências e parcelamentos"], orcamentos: ["limite de orçamento", "limites de orçamento"],
+  metas: ["meta", "metas"], pessoas: ["pessoa", "pessoas"], categorias: ["categoria", "categorias"] };
+const describe = (c) => Object.entries(COUNT_LABEL).filter(([k]) => c?.[k]).map(([k, [one, many]]) => `${f.number(c[k]).replace(/,00$/, "")} ${c[k] === 1 ? one : many}`);
+
+/** Baixa o backup completo (o servidor manda compactado; o arquivo salvo é JSON). */
+export async function downloadBackup() {
+  const data = await api.get("/api/backup");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `financi-backup-${data.exported_at}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  try { localStorage.setItem(LAST_BACKUP, f.today()); } catch { /* navegação privada */ }
+  toast("Backup baixado");
+}
+
+const isGzip = async (file) => { const b = new Uint8Array(await file.slice(0, 2).arrayBuffer()); return b[0] === 0x1f && b[1] === 0x8b; };
+
+/** Lê o arquivo no aparelho para mostrar de quando é e o que tem antes de restaurar. */
+async function readBackup(file) {
+  let text;
+  if (await isGzip(file)) {
+    if (!("DecompressionStream" in window)) return { file, data: null };
+    text = await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  } else text = await file.text();
+  const data = JSON.parse(text);
+  if (data?.app !== "financi" || !data.tables) throw new Error("not-backup");
+  return { file, data };
+}
+
+/** O envio vai compactado (backups grandes passam do limite de upload do servidor). */
+async function compressed(file) {
+  if (await isGzip(file) || !("CompressionStream" in window)) return file;
+  return new Blob([await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()], { type: "application/gzip" });
+}
+
+export function Backup() {
+  const { data: now } = useData("/api/backup/counts");
+  const [picked, setPicked] = useState(null);
+  const [word, setWord] = useState("");
+  const input = useRef(null);
+  const [, rerender] = useState(0);
+  const last = lastBackup();
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      setPicked(await readBackup(file));
+      setWord("");
+    } catch {
+      setPicked(null);
+      toast("Este arquivo não é um backup do Financi");
+    }
+  };
+  const ready = word.trim().toUpperCase() === "RESTAURAR";
+  const restore = async () => {
+    if (!ready) return toast("Digite RESTAURAR para confirmar");
+    const form = new FormData();
+    form.append("file", await compressed(picked.file), "backup.json.gz");
+    form.append("confirmation", word.trim());
+    await api.post("/api/backup/restore", form);
+    toast("Backup restaurado");
+    setPicked(null);
+    changed();
+    location.hash = "#/inicio";
+  };
+  const download = async () => { await downloadBackup(); rerender((x) => x + 1); };
+  const when = picked?.data?.exported_at;
+  return html`<div class="stack" style="max-width:640px">
+    <div class="card stack">
+      <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot accent"><${Icon} name="download" /></span>
+        <div class="stack-sm"><h2>Baixar backup</h2><p class="muted small">Um arquivo com todos os seus dados: contas e cartões, lançamentos, faturas,
+          recorrências e parcelamentos, empréstimos, orçamentos, metas, categorias, regras e perfil. Guarde no computador ou na nuvem.</p></div></div>
+      ${now ? html`<p class="small">${describe(now).join(" · ") || "Nada cadastrado ainda."}</p>` : null}
+      <div class="row"><${AsyncButton} cls="btn primary" onClick=${download}><${Icon} name="download" />Baixar backup<//>
+        <span class="xs muted">${last ? `Último neste aparelho: ${f.dmy(last)}` : "Nenhum backup baixado neste aparelho"}</span></div>
+      <p class="xs muted">O acesso (senha e ${BIO_NAME}) não vai no arquivo. Guarde o backup em lugar seguro: ele tem todos os seus dados financeiros.</p>
+    </div>
+
+    <div class="card stack">
+      <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot"><${Icon} name="upload" /></span>
+        <div class="stack-sm"><h2>Restaurar um backup</h2><p class="muted small">Troca todos os dados atuais pelos do arquivo — para voltar a um ponto
+          anterior ou levar tudo para outra instalação do Financi.</p></div></div>
+      <input ref=${input} type="file" accept=".json,.gz,application/json,application/gzip" hidden onChange=${pick} />
+      ${!picked ? html`<div><button class="btn" onClick=${() => input.current?.click()}><${Icon} name="upload" />Escolher arquivo<//></div>`
+        : html`<div class="restore-preview stack-sm">
+          <b>${when ? `Backup de ${f.dmy(when)}` : picked.file.name}</b>
+          ${picked.data ? html`<span class="small muted">${describe(picked.data.counts).join(" · ") || "Backup vazio"}</span>` : null}
+          <p class="small warn">Os dados de agora${now ? ` (${describe(now).slice(0, 2).join(", ") || "nada"})` : ""} serão substituídos. Se quiser, baixe um backup deles antes.</p>
+          <${Field} label="Para confirmar, digite RESTAURAR"><input value=${word} autocomplete="off" autocapitalize="characters" spellcheck="false"
+            onInput=${(e) => setWord(e.target.value)} aria-label="Digite RESTAURAR" /><//>
+          <div class="row"><button class="btn" onClick=${() => setPicked(null)}>Cancelar</button>
+            <${AsyncButton} cls="btn primary" disabled=${!ready} onClick=${restore}>Restaurar este backup<//></div>
+        </div>`}
     </div>
   </div>`;
 }

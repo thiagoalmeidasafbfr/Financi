@@ -6,6 +6,7 @@ Os passos dependem uns dos outros e rodam na ordem do arquivo.
 Precisam do Playwright: pip install -r requirements-dev.txt && playwright install chromium.
 Sem ele, são pulados. Rodar só estes: pytest tests/e2e
 """
+import json
 import os
 import re
 import socket
@@ -256,6 +257,53 @@ def test_cria_meta_com_plano_e_guarda_dinheiro(page):
     assert (goal["target_date"], goal["months_left"], goal["monthly_needed"]) == ("2027-11-15", 12, 75)
 
 
+def test_meta_atingida_comemora(page):
+    go(page, "planejamento/metas")
+    page.get_by_role("link", name="Detalhes").first.click()
+    expect(page.get_by_role("heading", name="Viagem")).to_be_visible()
+    expect(page.locator(".milestone.on")).to_have_count(0)
+    page.get_by_role("button", name="Guardar").click()
+    s = sheet(page)
+    field(s, "Valor").fill("900")
+    s.get_by_role("button", name="Salvar").click()
+    celebration = page.locator(".celebration")
+    expect(celebration.get_by_role("heading", name="Meta atingida!")).to_be_visible()
+    expect(celebration).to_contain_text("Você juntou R$ 1.000,00 para Viagem")
+    page.keyboard.press("Escape")
+    expect(page.locator(".milestone.on")).to_have_count(4)
+    go(page, "planejamento/metas")  # comemora uma vez só
+    expect(page.locator(".celebration")).to_have_count(0)
+
+
+def test_backup_baixa_e_restaura(page, tmp_path):
+    go(page, "ajustes/backup")
+    with page.expect_download() as d:
+        page.get_by_role("button", name="Baixar backup").click()
+    path = tmp_path / "backup.json"
+    d.value.save_as(path)
+    assert d.value.suggested_filename == f"financi-backup-{TODAY}.json"
+    before = {k: len(v["rows"]) for k, v in json.loads(path.read_text())["tables"].items()}
+    assert before["fin_transactions"] > 0 and before["fin_goals"] == 1
+
+    # algo muda depois do backup; restaurar volta ao ponto do arquivo
+    s = new_entry(page)
+    field(s, "Valor").fill("1,00")
+    field(s, "Descrição").fill("Depois do backup")
+    field(s, "Conta ou cartão").select_option(label="Banco")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Lançamento salvo")
+    go(page, "ajustes/backup")
+    page.locator("input[type=file]").set_input_files(str(path))
+    expect(page.locator(".restore-preview")).to_contain_text(f"Backup de {TODAY[8:]}/{TODAY[5:7]}/{TODAY[:4]}")
+    button = page.get_by_role("button", name="Restaurar este backup")
+    expect(button).to_be_disabled()
+    page.get_by_label("Digite RESTAURAR").fill("restaurar")
+    button.click()
+    expect(page.locator(".toast")).to_contain_text("Backup restaurado")
+    assert not api(page, "/api/transactions?q=Depois%20do%20backup")["items"]
+    assert len(api(page, "/api/transactions?limit=2000")["items"]) == before["fin_transactions"]
+
+
 def test_recorrencia_alterada_dali_em_diante(page):
     s = new_entry(page)
     field(s, "Valor").fill("1.500,00")
@@ -483,7 +531,8 @@ ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "con
           "planejamento", "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
           "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao",
           "relatorios?view=geral&per=semana", "relatorios?view=geral&per=ano", "aprender", "aprender/reserva-de-emergencia",
-          "ajustes", "ajustes/perfil", "ajustes/importar", "ajustes/categorias", "ajustes/regras", "ajustes/pessoas",
+          "planejamento/metas/1", "ajustes", "ajustes/perfil", "ajustes/backup", "ajustes/importar", "ajustes/categorias",
+          "ajustes/regras", "ajustes/pessoas",
           "ajustes/apagar"]
 
 

@@ -169,6 +169,12 @@ def goal_capacity(db: Session = Depends(get_session), day: date = Depends(today)
     return goals.capacity(db, day)
 
 
+@router.get("/goals/{gid}/history")
+def goal_history(gid: int, db: Session = Depends(get_session), day: date = Depends(today)):
+    """Evolução do guardado mês a mês e o ritmo dos últimos 3 meses (para a tela da meta)."""
+    return goals.history(db, goals.get(db, gid), day)
+
+
 @router.post("/goals", status_code=201)
 def create_goal(body: GoalIn, db: Session = Depends(get_session)):
     return commit(db, {"id": goals.save(db, body.data()).id})

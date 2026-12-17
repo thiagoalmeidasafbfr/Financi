@@ -616,3 +616,40 @@ a.catbar:hover { background: linear-gradient(var(--card-2), var(--card-2)) no-re
 .capture-note.neg { background: var(--neg-soft); }
 .capture-note.neg > svg.i { color: var(--neg); }
 .spinner.sm { width: 18px; height: 18px; border-width: 2px; flex: none; }
+.restore-preview { padding: var(--space-4); border-radius: var(--radius-lg); background: var(--card-2); }
+
+/* ------------------------------------------------------------ meta: tela e comemoração */
+.goal-name { font-size: 17px; font-weight: 600; color: var(--text); }
+.goal-name:hover { color: var(--accent); }
+.goal-hero { display: flex; align-items: center; gap: var(--space-5); background: var(--hero); color: var(--hero-ink); }
+.goal-hero .overline, .goal-hero .small { color: var(--hero-muted); }
+.goal-hero .small b { color: var(--hero-ink); }
+.goal-hero.done { background: var(--lime); color: var(--on-lime); }
+.goal-hero.done .overline, .goal-hero.done .small { color: var(--on-lime); opacity: .75; }
+.goal-title { font: 600 var(--text-3xl)/1.05 var(--display); margin: 0; overflow-wrap: anywhere; }
+.milestones { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-3); }
+.milestone { display: flex; align-items: center; gap: var(--space-3); }
+.milestone .tick { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--well); color: var(--muted); font-size: 11px; font-weight: 700; }
+.milestone.on .tick { background: var(--lime); color: var(--on-lime); }
+.celebration { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-3); padding: var(--space-4) 0 var(--space-2); overflow: hidden; }
+.celebration h2 { font: 700 var(--text-4xl)/1 var(--display); margin: 0; }
+.celebration p { margin: 0; max-width: 40ch; }
+.celebration .trophy { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); animation: pop-in .5s var(--ease) both; }
+.celebration .trophy svg.i { width: 48px; height: 48px; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0; animation: confetti 2.4s ease-in 1 both; }
+.confetti i.lime { background: var(--lime); } .confetti i.purple { background: var(--purple-400); }
+.confetti i.orange { background: var(--orange-400); } .confetti i.navy { background: var(--navy-700); }
+@keyframes confetti { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 420px; rotate: 540deg; } }
+@keyframes pop-in { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } .celebration .trophy { animation: none; } }
+.goal-hero .ring .track { stroke: rgba(255, 255, 255, .14); }
+.goal-hero.done .ring .track { stroke: rgba(0, 0, 0, .12); }
+.goal-hero.done .ring .value { stroke: var(--on-lime); }
+.goal-hero .ring .label { color: inherit; font: 600 var(--text-2xl)/1 var(--display); }
+@media (max-width: 699px) {
+  .goal-hero { gap: var(--space-4); }
+  .goal-hero .ring, .goal-hero .ring svg { width: 92px !important; height: 92px !important; }
+  .goal-hero .ring .label { font-size: var(--text-lg); }
+  .goal-title { font-size: var(--text-2xl); }
+}
