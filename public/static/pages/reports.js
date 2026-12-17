@@ -4,7 +4,7 @@ import { qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
 import { go } from "../lib/router.js";
 import { useData, useStore, withPerson } from "../lib/store.js";
-import { Bars, Line } from "../ui/charts.js";
+import { Bars, Donut, Line, MiniBars } from "../ui/charts.js";
 import { Delta, Empty, ErrorBox, Icon, Loading, MonthNav, Progress, Seg } from "../ui/components.js";
 
 const VIEWS = [["resumo", "Resumo"], ["categorias", "Categorias"], ["saldo", "Saldo"], ["projecao", "Projeção"]];
@@ -51,13 +51,20 @@ function Summary({ q, set }) {
       <a class="btn ghost" href=${withPerson(`/api/transactions/export.csv${qs({ start, end })}`, person)} download><${Icon} name="download" />Exportar CSV</a>
     </div>
     ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`
+      <div class="tiles four">
+        <div class="tile lime"><div class="top">Receitas<span class="ic"><${Icon} name="in" /></span></div>
+          <span class="val money">${f.money(data.totals.receitas)}</span><${MiniBars} values=${rows.map((r) => r.receitas)} /></div>
+        <div class="tile purple"><div class="top">Despesas<span class="ic"><${Icon} name="out" /></span></div>
+          <span class="val money">${f.money(data.totals.despesas)}</span><${MiniBars} values=${rows.map((r) => r.despesas)} /></div>
+        <div class="tile plain"><div class="top">Resultado</div>
+          <span class=${`val money ${data.totals.resultado < 0 ? "neg" : ""}`}>${f.money(data.totals.resultado)}</span>
+          <span class="xs muted">${data.totals.receitas ? `${f.pct(data.totals.resultado / data.totals.receitas)} da receita poupado` : ""}</span></div>
+        <div class="tile plain"><div class="top">Média ${by === "ano" ? "anual" : "mensal"}</div>
+          <span class="val money">${f.money(average)}</span><span class="xs muted">de despesas</span></div>
+      </div>
       <div class="card">
-        <div class="stats" style="margin-bottom:16px">
-          <div class="stat"><div class="label">Receitas</div><div class="value money pos">${f.money(data.totals.receitas)}</div></div>
-          <div class="stat"><div class="label">Despesas</div><div class="value money">${f.money(data.totals.despesas)}</div></div>
-          <div class="stat"><div class="label">Resultado</div><div class=${`value money ${data.totals.resultado < 0 ? "neg" : ""}`}>${f.money(data.totals.resultado)}</div></div>
-          <div class="stat"><div class="label">Média ${by === "ano" ? "anual" : "mensal"} de despesas</div><div class="value money">${f.money(average)}</div></div>
-        </div>
+        <div class="card-head"><h3>Receitas × despesas</h3><span class="row small muted" style="gap:12px">
+          <span><i class="legend-dot a"></i>Receitas</span><span><i class="legend-dot b"></i>Despesas</span></span></div>
         <${Bars} series=${[{ name: "Receitas", cls: "a" }, { name: "Despesas", cls: "b" }]}
           rows=${rows.map((r) => ({ label: label(r.period), title: by === "ano" ? r.period.slice(0, 4) : f.monthLabel(r.period), values: [r.receitas, r.despesas],
             extra: html`<span>Resultado: <b class=${`money ${r.resultado < 0 ? "neg" : "pos"}`}>${f.money(r.resultado)}</b></span>` }))} />
@@ -98,11 +105,13 @@ function Categories({ q, set }) {
       <div class="card-head"><div><h3 class="money">${f.money(data.total)}</h3>
         <span class="small muted">período anterior (${f.dm(data.previous_start)} a ${f.dm(data.previous_end)}/${data.previous_end.slice(2, 4)}): ${f.money(data.previous_total)}${" "}
           <${Delta} now=${data.total} before=${data.previous_total} inverse=${kind === "despesa"} /></span></div></div>
+      ${rows.length ? html`<div style="margin:8px 0 16px"><${Donut} parts=${rows.map((r) => ({ label: r.name, value: Number(r.total) }))}
+        center=${f.money(data.total).replace(/,\d\d$/, "")} sub=${kind === "despesa" ? "gasto" : "recebido"} /></div>` : null}
       ${!rows.length ? html`<${Empty} icon="chart">Nada neste período.<//>` : rows.map((r) => html`<div key=${r.category_id ?? "none"}>
         <button class="catbar" style="width:100%;background:none;border:0;cursor:pointer;text-align:left" onClick=${() => setOpen(open === (r.category_id ?? 0) ? -1 : (r.category_id ?? 0))}>
           <span class="ellipsis">${r.name} <span class="muted xs">${f.pct(r.pct)}</span></span>
           <span class="row nowrap"><${Delta} now=${r.total} before=${r.previous} inverse=${kind === "despesa"} /><b class="money">${f.money(r.total)}</b></span>
-          <${Progress} value=${r.total} max=${rows[0].total} tone=${kind === "receita" ? "pos" : ""} /></button>
+          <${Progress} value=${r.total} max=${rows[0].total} tone=${kind === "receita" ? "pos" : "goal"} /></button>
         ${open === (r.category_id ?? 0) ? html`<div class="list" style="padding:0 0 8px 12px">
           ${r.children.map((k) => html`<a class="item" style="min-height:40px;padding:6px 0" key=${k.category_id} href=${`#/lancamentos?period=custom&start=${start}&end=${end}&category_id=${k.category_id}`}>
             <span class="main"><span class="title small">${k.name}</span></span><span class="end"><span class="money small">${f.money(k.total)}</span>

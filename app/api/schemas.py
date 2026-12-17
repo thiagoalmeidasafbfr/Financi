@@ -89,6 +89,14 @@ class PayIn(In):
     amount: Positive | None = None
 
 
+class BulkIds(In):
+    ids: Annotated[list[int], Field(min_length=1, max_length=2000)]
+
+
+class ResetIn(In):
+    confirmation: Annotated[str, Field(max_length=20)]
+
+
 class BulkCategory(In):
     ids: Annotated[list[int], Field(min_length=1, max_length=2000)]
     category_id: int | None = None

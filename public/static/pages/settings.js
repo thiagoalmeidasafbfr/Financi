@@ -36,6 +36,9 @@ export function Settings() {
       ${status?.auth ? html`<${Item} href="#/ajustes/acesso" icon="face" title="Acesso" desc=${`Senha e ${BIO_NAME}`} />` : null}
       ${migrated ? html`<${Item} href="#/ajustes/migracao" icon="check" title="Atualização dos dados" desc="O que a nova versão converteu e conferiu" />` : null}
     </div></div>
+    <div class="card danger-zone"><div class="list">
+      <${Item} href="#/ajustes/apagar" icon="trash" tone="neg" title="Apagar todos os dados" desc="Começar do zero: lançamentos, contas, cartões, orçamentos e metas" />
+    </div></div>
     <div class="card small muted stack-sm">
       <span>Categorização por IA: ${status?.ai ? html`<b class="pos">ligada</b>` : "desligada (defina ANTHROPIC_API_KEY no servidor para ligar)"}.</span>
       <span>Banco de dados: ${status?.database === "postgresql" ? "PostgreSQL" : status?.database || "—"}.</span>
@@ -43,7 +46,39 @@ export function Settings() {
   </div>`;
 }
 
-export const Back = () => html`<a class="link row" href="#/ajustes" style="gap:4px"><${Icon} name="left" size="16" />Ajustes</a>`;
+// ------------------------------------------------------------ apagar tudo
+/** Apaga a base inteira (com confirmação digitada) e volta ao começo, com as categorias padrão. */
+export function Reset() {
+  const { data, error } = useData("/api/reset");
+  const [word, setWord] = useState("");
+  const ready = word.trim().toUpperCase() === "APAGAR";
+  const wipe = async () => {
+    if (!ready) return toast("Digite APAGAR para confirmar");
+    await api.post("/api/reset", { confirmation: word.trim() });
+    setWord("");
+    toast("Todos os dados foram apagados");
+    changed();
+    location.hash = "#/inicio";
+  };
+  const label = { lancamentos: "lançamentos", contas: "contas e cartões", recorrencias: "recorrências e parcelamentos", orcamentos: "limites de orçamento",
+    metas: "metas", importacoes: "importações", pessoas: "pessoas" };
+  return html`<div class="stack" style="max-width:640px">
+    <div class="card danger-zone stack">
+      <div class="row nowrap" style="gap:12px;align-items:flex-start"><span class="dot neg"><${Icon} name="alert" /></span>
+        <div class="stack-sm"><h2>Isto apaga tudo</h2><p class="muted small">Some de vez: não dá para desfazer. Antes, se quiser guardar uma cópia,
+          exporte os lançamentos em CSV (Lançamentos › Exportar) ou faça um backup do banco.</p></div></div>
+      ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`<dl class="kv">
+        ${Object.entries(label).filter(([k]) => data[k]).map(([k, l]) => html`<dt>${l}</dt><dd class="money">${f.number(data[k]).replace(/,00$/, "")}</dd>`)}
+        ${Object.keys(label).every((k) => !data[k]) ? html`<dt>Nada cadastrado</dt><dd>—</dd>` : null}</dl>`}
+      <p class="small">Ficam a senha e o acesso por ${BIO_NAME}. As categorias e as regras de categorização voltam ao padrão
+        (as regras que você criou saem).</p>
+      <${Field} label="Para confirmar, digite APAGAR"><input value=${word} autocomplete="off" autocapitalize="characters" spellcheck="false"
+        onInput=${(e) => setWord(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && ready && wipe()} aria-label="Digite APAGAR" /><//>
+      <div class="row"><a class="btn" href="#/ajustes">Cancelar</a>
+        <${AsyncButton} cls="btn danger fill" disabled=${!ready} onClick=${wipe}><${Icon} name="trash" />Apagar todos os dados<//></div>
+    </div>
+  </div>`;
+}
 
 // ------------------------------------------------------------ pessoas
 export function People() {
@@ -56,7 +91,7 @@ export function People() {
     changed();
   };
   const rename = (p) => openSheet((close) => html`<${PersonForm} p=${p} close=${close} />`);
-  return html`<div class="stack" style="max-width:640px"><${Back} />
+  return html`<div class="stack" style="max-width:640px">
     <div class="card"><p class="small muted" style="margin-bottom:12px">Cada conta e cartão pode ter um titular. No topo, o filtro mostra tudo, só de uma pessoa ou só as contas conjuntas.</p>
       <div class="list">${people.map((p) => html`<${Item} key=${p.id} icon="user" title=${p.name} onClick=${() => rename(p)} />`)}</div>
       <div class="row nowrap" style="margin-top:12px"><input class="input" placeholder="Nome" value=${name} maxlength="80" onInput=${(e) => setName(e.target.value)}
@@ -81,7 +116,7 @@ export function Categories() {
   const { categories } = useStore();
   const [kind, setKind] = useState("despesa");
   const list = categories.filter((c) => c.kind === kind);
-  return html`<div class="stack" style="max-width:760px"><${Back} />
+  return html`<div class="stack" style="max-width:760px">
     <div class="row between"><${Seg} value=${kind} onChange=${setKind} options=${[["despesa", "Despesas"], ["receita", "Receitas"]]} />
       <button class="btn primary" onClick=${() => openCategory({ kind })}><${Icon} name="plus" />Nova categoria</button></div>
     <div class="card"><div class="list">${list.map((c) => html`<div key=${c.id}>
@@ -142,7 +177,7 @@ export function Rules() {
     changed();
   };
   const list = (data || []).filter((r) => (src === "padrao" ? r.source === "padrao" : r.source !== "padrao") && (!q || r.pattern.toLowerCase().includes(q.toLowerCase())));
-  return html`<div class="stack" style="max-width:860px"><${Back} />
+  return html`<div class="stack" style="max-width:860px">
     <div class="card small muted">Ao importar um extrato, cada lançamento recebe a categoria da primeira regra que combina com a descrição.
       Quando você corrige a categoria de um importado, o app cria uma regra para aquele estabelecimento. As suas têm prioridade sobre as padrão.</div>
     <div class="toolbar"><${Seg} value=${src} onChange=${setSrc} options=${[["minhas", "Suas"], ["padrao", "Padrão"]]} />
@@ -199,7 +234,7 @@ export function Access() {
     changed();
   };
   const out = async () => { if (await confirm({ title: "Sair deste aparelho?", ok: "Sair", message: "Para entrar de novo, vai precisar da senha." })) await logout(); };
-  return html`<div class="stack" style="max-width:640px"><${Back} />
+  return html`<div class="stack" style="max-width:640px">
     <div class="card stack-sm">
       ${on ? html`<p class="small muted">Este aparelho abre com ${BIO_NAME}. A senha continua valendo se a biometria falhar.</p>
           <div><${AsyncButton} onClick=${disable}>Desligar ${BIO_NAME} neste aparelho<//></div>`
@@ -257,7 +292,7 @@ export function Imports({ route }) {
     toast(`Importação desfeita (${f.plural(r.removed, "lançamento removido", "lançamentos removidos")})`);
     changed();
   };
-  return html`<div class="stack" style="max-width:860px"><${Back} />
+  return html`<div class="stack" style="max-width:860px">
     <div class="card stack">
       <div class="card-head" style="margin:0"><h3>Extrato ou fatura (OFX ou CSV)</h3></div>
       <label class=${`dropzone ${over ? "over" : ""}`} onDragOver=${(e) => { e.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)}
@@ -426,7 +461,7 @@ export function Migration() {
   const labels = { lancamentos_criados: "Lançamentos criados", faturas: "Faturas", transferencias_ligadas: "Transferências ligadas", parcelas_futuras_cartao: "Parcelas futuras de cartão",
     recorrencias: "Recorrências", previstos_pendentes: "Previstos pendentes", previstos_pagos_a_mao: "Previstos pagos à mão", emprestimos: "Empréstimos",
     acoes_aplicadas: "Ações do Cockpit aplicadas", categorias_pai: "Categorias principais" };
-  return html`<div class="stack" style="max-width:760px"><${Back} />
+  return html`<div class="stack" style="max-width:760px">
     <div class="card stack-sm"><h3>Atualização dos dados</h3>
       <p class="small muted">${data.lancamentos_antes ? `Feita em ${f.dmy(data.executada_em)}. Nada foi apagado: as tabelas antigas ficaram guardadas no banco.`
         : `Banco criado em ${f.dmy(data.executada_em)}: não havia dados antigos para converter.`}</p>

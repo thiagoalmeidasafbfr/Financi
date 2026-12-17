@@ -116,3 +116,45 @@ export function Line({ points, height = 170 }) {
 }
 
 export const Legend = ({ series }) => html`<div class="legend">${series.map((s) => html`<span><i class=${`legend-dot ${s.cls}`}></i>${s.name}</span>`)}</div>`;
+
+// cores das fatias: roxo, verde-limão, laranja, roxo escuro, coral e cinza (o resto)
+export const DONUT_COLORS = ["var(--purple-400)", "var(--chart-a)", "var(--orange-400)", "var(--purple-700)", "var(--orange-600)", "var(--slate-200)"];
+
+/**
+ * Rosca com a participação de cada parte; no centro, o total.
+ * parts: [{ label, value }] (já ordenadas; as que passam de 5 viram “Outras”).
+ */
+export function Donut({ parts, size = 168, stroke = 26, center, sub }) {
+  const top = parts.slice(0, 5);
+  const rest = parts.slice(5).reduce((t, p) => t + Number(p.value), 0);
+  const items = rest > 0 ? [...top, { label: "Outras", value: rest }] : top;
+  const total = items.reduce((t, p) => t + Math.max(0, Number(p.value)), 0) || 1;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  return html`<div class="donut">
+    <svg width=${size} height=${size} viewBox=${`0 0 ${size} ${size}`} role="img" aria-label="Participação por categoria">
+      <g transform=${`rotate(-90 ${size / 2} ${size / 2})`}>
+        <circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke="var(--track)" stroke-width=${stroke} />
+        ${items.map((p, i) => {
+          const len = (Math.max(0, Number(p.value)) / total) * c;
+          const el = html`<circle cx=${size / 2} cy=${size / 2} r=${r} fill="none" stroke=${DONUT_COLORS[i % DONUT_COLORS.length]} stroke-width=${stroke}
+            stroke-dasharray=${`${Math.max(0, len - 2)} ${c}`} stroke-dashoffset=${-offset}><title>${p.label}: ${f.money(p.value)}</title></circle>`;
+          offset += len;
+          return el;
+        })}
+      </g>
+      ${center ? html`<text x="50%" y="48%" text-anchor="middle" class="donut-center">${center}</text>` : null}
+      ${sub ? html`<text x="50%" y="62%" text-anchor="middle" class="donut-sub">${sub}</text>` : null}
+    </svg>
+    <div class="legend-list">${items.map((p, i) => html`<span><i class="legend-dot" style=${`background:${DONUT_COLORS[i % DONUT_COLORS.length]}`}></i>
+      <span class="ellipsis">${p.label}</span><b class="money">${f.pct(Number(p.value) / total)}</b></span>`)}</div>
+  </div>`;
+}
+
+/** Barrinhas de tendência (nos blocos coloridos): a última em destaque. */
+export const MiniBars = ({ values }) => {
+  const max = Math.max(...values.map((v) => Math.abs(Number(v))), 1);
+  return html`<div class="mini-bars" aria-hidden="true">${values.map((v, i) => html`<i class=${i === values.length - 1 ? "on" : ""}
+    style=${`height:${Math.max(8, (Math.abs(Number(v)) / max) * 100)}%`}></i>`)}</div>`;
+};

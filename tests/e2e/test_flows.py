@@ -233,13 +233,15 @@ def test_define_limite_no_orcamento(page):
     expect(page.get_by_text("R$ 350,00 livres")).to_be_visible()
 
 
-def test_cria_meta_e_guarda_dinheiro(page):
+def test_cria_meta_com_plano_e_guarda_dinheiro(page):
     go(page, "planejamento/metas")
     page.get_by_role("button", name="Nova meta").click()
     s = sheet(page)
     field(s, "Nome").fill("Viagem")
-    field(s, "Valor da meta").fill("1.000,00")
-    s.get_by_role("button", name="Salvar").click()
+    field(s, "Quanto você quer juntar").fill("1.000,00")
+    s.locator(".plan-options .chip", has_text="12 meses").click()  # R$ 83,33 por mês
+    expect(s.locator(".plan-head")).to_contain_text("R$ 83,33")
+    s.get_by_role("button", name="Usar este plano").click()
     done(page, "Meta salva")
     page.get_by_role("button", name="Guardar").click()
     s = sheet(page)
@@ -248,6 +250,7 @@ def test_cria_meta_e_guarda_dinheiro(page):
     done(page, "Aporte registrado")
     goal = next(g for g in api(page, "/api/goals") if g["name"] == "Viagem")
     assert (goal["progress"], goal["missing"]) == (100, 900)
+    assert (goal["target_date"], goal["months_left"], goal["monthly_needed"]) == ("2027-11-15", 12, 75)
 
 
 def test_recorrencia_alterada_dali_em_diante(page):
@@ -273,6 +276,53 @@ def test_recorrencia_alterada_dali_em_diante(page):
     by_date = {t["date"]: -t["amount"] for t in items}
     assert by_date["2026-11-20"] == by_date["2026-12-20"] == 1500
     assert by_date["2027-01-20"] == by_date["2027-02-20"] == by_date["2027-04-20"] == 1600
+
+
+def aluguel(page):
+    sid = next(x["id"] for x in api(page, "/api/series") if x["description"] == "Aluguel")
+    items = api(page, f"/api/transactions?series_id={sid}&start=2026-11-01&end=2027-12-31")["items"]
+    return {t["date"][:7]: -t["amount"] for t in items}
+
+
+def test_mes_a_mes_muda_um_mes_ou_dali_em_diante(page):
+    go(page, "planejamento")
+    row = page.locator("tr", has=page.locator("td.lbl", has_text="Aluguel"))
+    expect(row.locator('td[data-month="2027-02"]')).to_have_text("1.600,00")
+
+    # só em fevereiro
+    row.locator('td[data-month="2027-02"]').click()
+    pop = page.locator(".cell-pop")
+    pop.locator("input").fill("1.450,00")
+    pop.get_by_role("button", name="Só em fevereiro").click()
+    expect(page.locator(".toast")).to_contain_text("só em fevereiro")
+    expect(row.locator('td[data-month="2027-02"]')).to_have_text("1.450,00")
+    got = aluguel(page)
+    assert (got["2027-01"], got["2027-02"], got["2027-03"]) == (1600, 1450, 1600)
+
+    # de março em diante (Enter não: escolhe o botão)
+    row.locator('td[data-month="2027-03"]').click()
+    pop.locator("input").fill("1.700")
+    pop.get_by_role("button", name="De março em diante").click()
+    expect(page.locator(".toast")).to_contain_text("de março em diante")
+    expect(row.locator('td[data-month="2027-06"]')).to_have_text("1.700,00")
+    got = aluguel(page)
+    assert (got["2027-02"], got["2027-03"], got["2027-06"]) == (1450, 1700, 1700)
+    assert next(x for x in api(page, "/api/series") if x["description"] == "Aluguel")["amount"] == 1700
+
+    # excluir só abril
+    row.locator('td[data-month="2027-04"]').click()
+    pop.get_by_role("button", name="Excluir de abril").click()
+    expect(page.locator(".toast")).to_contain_text("excluído de abril")
+    expect(row.locator('td[data-month="2027-04"]')).to_have_text("")
+    assert "2027-04" not in aluguel(page) and aluguel(page)["2027-05"] == 1700
+
+    # encerrar a partir de julho
+    row.locator('td[data-month="2027-07"]').click()
+    pop.get_by_role("button", name="Encerrar daqui em diante").click()
+    sheet(page).get_by_role("button", name="Encerrar").click()
+    expect(page.locator(".toast")).to_contain_text("encerrado a partir de julho")
+    got = aluguel(page)
+    assert "2027-06" in got and not any(m >= "2027-07" for m in got)
 
 
 def test_exclui_lancamento(page):
@@ -301,10 +351,38 @@ def test_importa_fatura_em_csv(page):
     assert api(page, "/api/imports")[0]["kind"] == "csv"
 
 
+def test_exclui_varios_de_uma_vez(page):
+    go(page, "lancamentos")
+    page.get_by_role("button", name="Selecionar").click()
+    for name in ("Livraria Cultura", "Cafeteria"):
+        page.locator(".item", has_text=name).locator("input.cb").check()
+    page.locator(".selbar").get_by_role("button", name="Excluir").click()
+    sheet(page).get_by_role("button", name="Excluir").click()
+    expect(page.locator(".toast")).to_contain_text("2 lançamentos excluídos")
+    card = accounts(page)["Cartão"]
+    names = {t["description"] for t in api(page, f"/api/transactions?account_id={card['id']}")["items"]}
+    assert not names & {"Livraria Cultura", "Cafeteria"}
+
+
+def test_aviso_de_orcamento_a_75_por_cento(page):
+    banco = accounts(page)["Banco"]["id"]
+    sup = next(k["id"] for c in api(page, "/api/categories") for k in c["children"] if k["name"] == "Supermercado")
+    r = page.request.post("/api/transactions", data={"kind": "despesa", "amount": 300, "description": "Atacado", "account_id": banco,
+                                                      "category_id": sup, "date": TODAY, "paid": True})
+    assert r.ok, r.text()
+    go(page, "inicio")
+    alert = page.locator(".budget-alert", has_text="Alimentação")
+    expect(alert).to_contain_text("75% do limite usado")  # 300 de 400
+    alert.get_by_role("button", name="Dispensar").click()
+    expect(alert).to_have_count(0)
+    go(page, "planejamento/orcamento")
+    expect(page.locator(".budget-alert", has_text="Alimentação")).to_be_visible()  # no orçamento continua
+
+
 ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "contas/cartoes", "contas/emprestimos",
-          "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
+          "planejamento", "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
           "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao", "ajustes",
-          "ajustes/importar", "ajustes/categorias", "ajustes/regras", "ajustes/pessoas"]
+          "ajustes/importar", "ajustes/categorias", "ajustes/regras", "ajustes/pessoas", "ajustes/apagar"]
 
 
 def test_todas_as_telas_abrem_sem_erro(page, errors):
@@ -320,12 +398,29 @@ def test_celular_navega_e_abre_o_formulario(browser, base_url, errors):
     try:
         pg.goto("/#/inicio")
         expect(pg.locator(".sidebar")).to_be_hidden()
-        pg.locator(".bottomnav").get_by_role("link", name="Contas").click()
-        expect(pg.get_by_role("heading", name="Contas", level=1)).to_be_visible()
-        pg.get_by_role("button", name="Novo lançamento").click()  # botão flutuante
+        pg.locator(".tabbar").get_by_role("link", name="Relatórios").click()
+        expect(pg.get_by_role("heading", name="Relatórios", level=1)).to_be_visible()
+        pg.locator(".tabbar").get_by_role("link", name="Planejar").click()
+        expect(pg.locator(".sheet-grid")).to_be_visible()  # o Mês a mês abre primeiro
+        pg.locator(".tabbar").get_by_role("button", name="Novo lançamento").click()  # o + no meio da barra
         expect(sheet(pg).get_by_role("heading", name="Novo lançamento")).to_be_visible()
         pg.keyboard.press("Escape")
         expect(pg.locator(".sheet")).to_have_count(0)
     finally:
         ctx.close()
     assert errors == []
+
+
+def test_apaga_todos_os_dados(page):
+    """Por último: apaga a base inteira (só com a palavra de confirmação) e volta ao começo."""
+    go(page, "ajustes")
+    page.get_by_role("link", name=re.compile("Apagar todos os dados")).click()
+    expect(page.get_by_role("heading", name="Isto apaga tudo")).to_be_visible()
+    button = page.get_by_role("button", name="Apagar todos os dados")
+    expect(button).to_be_disabled()
+    page.get_by_label("Digite APAGAR").fill("apagar")
+    button.click()
+    expect(page.locator(".toast")).to_contain_text("Todos os dados foram apagados")
+    expect(page.get_by_text("Bem-vindo ao Financi")).to_be_visible()
+    assert api(page, "/api/accounts") == [] and api(page, "/api/transactions")["items"] == []
+    assert api(page, "/api/categories")  # as categorias padrão voltam

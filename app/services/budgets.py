@@ -114,6 +114,23 @@ def month_view(db: Session, month: date, person, today: date) -> dict:
     }
 
 
+ALERT_AT = 0.75  # aviso calmo a partir de 75% do limite (acima de 100%: estourou)
+
+
+def alerts(db: Session, month: date, person, today: date) -> list[dict]:
+    """Categorias com limite que já usaram 75% ou mais no mês: quanto falta (ou passou) e quantos dias restam."""
+    view = month_view(db, month, person, today)
+    end = dates.month_end(view["month"])
+    days_left = max((end - today).days + 1, 0) if view["month"] <= today <= end else None
+    out = []
+    for r in view["rows"]:
+        if not r["limit"] or r["pct"] is None or r["pct"] < ALERT_AT:
+            continue
+        out.append({"category_id": r["category_id"], "name": r["name"], "spent": r["spent"], "limit": r["limit"],
+                    "left": r["limit"] - r["spent"], "pct": r["pct"], "over": r["spent"] > r["limit"], "days_left": days_left})
+    return sorted(out, key=lambda a: -a["pct"])
+
+
 def set_limit(db: Session, category_id: int, amount, month: date | None) -> Budget | None:
     cat = db.get(Category, category_id)
     if cat is None:

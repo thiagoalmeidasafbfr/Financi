@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..services import catalog, categorize, scope
+from ..services import catalog, categorize, reset, scope
 from .deps import commit, fresh, today
-from .schemas import AccountIn, CategoryIn, PersonIn, RuleIn
+from .schemas import AccountIn, CategoryIn, PersonIn, ResetIn, RuleIn
 
 router = APIRouter(prefix="/api", tags=["cadastros"])
 
@@ -120,3 +120,16 @@ def delete_rule(rid: int, db: Session = Depends(get_session)):
 @router.post("/rules/apply")
 def apply_rules(db: Session = Depends(get_session)):
     return commit(db, {"changed": categorize.reapply(db)})
+
+
+# ---------------------------------------------------------------- apagar a base inteira
+@router.get("/reset")
+def reset_preview(db: Session = Depends(get_session)):
+    """O que existe hoje e sairia ao apagar."""
+    return reset.counts(db)
+
+
+@router.post("/reset")
+def reset_all(body: ResetIn, db: Session = Depends(get_session)):
+    """Apaga todos os dados e cadastros (fica só o acesso). Pede a palavra de confirmação."""
+    return commit(db, {"removed": reset.wipe(db, body.confirmation)})

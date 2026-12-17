@@ -1,4 +1,4 @@
-// Planejamento: orçamento por categoria, compromissos (recorrentes e parcelamentos) e metas.
+// Planejamento: orçamento por categoria, compromissos (recorrentes e parcelamentos) e metas. O Mês a mês fica em monthgrid.js.
 import { html, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
@@ -6,11 +6,11 @@ import { go } from "../lib/router.js";
 import { accountName, changed, openSheet, toast, useData, useStore, withPerson } from "../lib/store.js";
 import { Bars } from "../ui/charts.js";
 import {
-  AccountSelect, AsyncButton, Badge, CategorySelect, Empty, ErrorBox, Field, Icon, Item, Kpi, Loading, MoneyInput, MonthNav, Progress, Seg, Sheet,
-  Switch, Tabs, categoryLabel, confirm,
+  AccountSelect, AsyncButton, Badge, BudgetAlert, CategorySelect, Empty, ErrorBox, Field, Gauge, Icon, Item, Loading, MoneyInput, MonthNav, Progress, Ring,
+  Seg, Sheet, Switch, Tabs, categoryLabel, confirm,
 } from "../ui/components.js";
 
-export const PLAN_TABS = [["#/planejamento/orcamento", "Orçamento"], ["#/planejamento/compromissos", "Recorrentes e parcelas"], ["#/planejamento/metas", "Metas"]];
+export const PLAN_TABS = [["#/planejamento", "Mês a mês"], ["#/planejamento/orcamento", "Orçamento"], ["#/planejamento/compromissos", "Recorrentes e parcelas"], ["#/planejamento/metas", "Metas"]];
 
 // ------------------------------------------------------------ orçamento
 export function Budget({ route }) {
@@ -30,18 +30,38 @@ export function Budget({ route }) {
   const active = free.filter((r) => Number(r.spent) || Number(r.previous));
   const freeShown = allFree ? free : active;
   const left = t.limit - t.spent_budgeted;
+  const current = month === f.monthStart(f.today());
+  const daysLeft = current ? data.days - data.elapsed + 1 : data.elapsed ? 0 : data.days; // passado: 0; futuro: o mês todo
+  const alerts = budgeted.filter((r) => Number(r.limit) > 0 && Number(r.spent) / Number(r.limit) >= 0.75)
+    .map((r) => ({ category_id: r.category_id, name: r.name, spent: Number(r.spent), limit: Number(r.limit), left: Number(r.limit) - Number(r.spent),
+      pct: Number(r.spent) / Number(r.limit), over: Number(r.spent) > Number(r.limit), days_left: Math.max(0, daysLeft) }))
+    .sort((a, b) => b.pct - a.pct);
   return html`<div class="stack">
     <${Tabs} items=${PLAN_TABS} current="#/planejamento/orcamento" />
     ${nav}
-    <div class="card"><div class="kpis">
-      <${Kpi} big label=${left < 0 ? "Acima do orçamento" : "Livre no orçamento"} value=${Math.abs(left)} tone=${left < 0 ? "neg" : ""}
-        sub=${`gasto ${f.money(t.spent_budgeted)} de ${f.money(t.limit)} nas categorias com limite`} />
-      <${Kpi} label="Receitas do mês" value=${data.income} sub=${t.limit ? `limites somam ${f.pct(data.income ? t.limit / data.income : null)} da receita` : null} />
-      <${Kpi} label="Sem limite" value=${t.unbudgeted} sub=${t.uncategorized ? `${f.money(t.uncategorized)} sem categoria` : "gasto em categorias sem limite"} />
+    <div class="grid cols-2">
+      <div class="card stack-sm" style="align-items:center;justify-content:center">
+        <span class="overline" style="align-self:flex-start">Limite do mês</span>
+        ${t.limit ? html`<${Gauge} value=${t.spent_budgeted} max=${t.limit}
+          caption=${left < 0 ? html`<b class="neg">${f.money(-left)} acima do limite</b>` : html`restam <b>${f.money(left)}</b>${data.elapsed && daysLeft > 0 ? ` · ${f.money(left / daysLeft)} por dia` : ""}`} />`
+          : html`<p class="muted small" style="padding:24px 0;text-align:center">Defina limites nas categorias abaixo para ver quanto do mês já foi.</p>`}
+      </div>
+      <div class="stack">
+        <div class="tiles">
+          <div class="tile lime"><div class="top">Planejado<span class="ic"><${Icon} name="target" /></span></div>
+            <span class="val money">${f.money(t.limit)}</span><span class="xs">${f.plural(budgeted.length, "categoria com limite", "categorias com limite")}</span></div>
+          <div class="tile purple"><div class="top">Gasto<span class="ic"><${Icon} name="out" /></span></div>
+            <span class="val money">${f.money(t.spent_budgeted)}</span><span class="xs">${pace !== null && pace > 0 && pace < 1 ? `dia ${data.elapsed} de ${data.days}` : f.monthLabel(month)}</span></div>
+        </div>
+        <div class="card"><dl class="kv">
+          <dt>Receitas do mês</dt><dd class="money">${f.money(data.income)}</dd>
+          ${t.limit && data.income ? html`<dt>Limites sobre a receita</dt><dd>${f.pct(t.limit / data.income)}</dd>` : null}
+          <dt>Gasto sem limite</dt><dd class="money">${f.money(t.unbudgeted)}</dd>
+          ${t.uncategorized ? html`<dt>Sem categoria</dt><dd class="money">${f.money(t.uncategorized)}</dd>` : null}
+        </dl></div>
+      </div>
     </div>
-    ${t.limit ? html`<div style="margin-top:16px"><${Progress} value=${t.spent_budgeted} max=${t.limit} mark=${pace} />
-      <p class="xs muted" style="margin-top:6px">${pace !== null && pace < 1 && pace > 0 ? `A marca mostra o dia ${data.elapsed} de ${data.days}: gastar abaixo dela mantém o ritmo.` : ""}</p></div>` : null}
-    </div>
+    ${alerts.length ? html`<div class="stack-sm">${alerts.map((a) => html`<${BudgetAlert} key=${a.category_id} a=${a} here />`)}</div>` : null}
     ${!budgeted.length ? html`<div class="card"><${Empty} icon="target" title="Nenhum limite definido">Toque numa categoria abaixo para definir quanto pode gastar por mês,
       ou use “Sugerir pela média” para partir do que você gastou nos últimos 3 meses.<//></div>` : html`<div class="card"><div class="list">
       ${budgeted.map((r) => html`<${BudgetRow} key=${r.category_id} r=${r} month=${month} pace=${pace} open=${open === r.category_id} toggle=${() => setOpen(open === r.category_id ? null : r.category_id)} />`)}</div></div>`}
@@ -169,7 +189,7 @@ function SeriesRow({ s }) {
     onClick=${() => openSeries(s)} />`;
 }
 
-const openSeries = (s) => openSheet((close) => html`<${SeriesForm} s=${s} close=${close} />`);
+export const openSeries = (s) => openSheet((close) => html`<${SeriesForm} s=${s} close=${close} />`);
 
 function SeriesForm({ s, close }) {
   const [v, setV] = useState({ description: s.description, amount: Number(s.amount), category_id: s.category_id, account_id: s.account_id, notes: s.notes || "" });
@@ -221,13 +241,34 @@ function SeriesForm({ s, close }) {
 // ------------------------------------------------------------ metas
 export function Goals() {
   const { data, error } = useData("/api/goals");
+  const active = (data || []).filter((g) => g.active && !(g.pct >= 1));
+  const done = (data || []).filter((g) => !g.active || g.pct >= 1);
+  const saved = active.reduce((t, g) => t + Number(g.progress), 0);
+  const target = active.reduce((t, g) => t + Number(g.target), 0);
+  const monthly = active.reduce((t, g) => t + Number(g.monthly_needed || 0), 0);
   return html`<div class="stack">
     <${Tabs} items=${PLAN_TABS} current="#/planejamento/metas" />
-    <div class="row between"><span class="muted small">Guarde para um objetivo: o app mostra quanto falta e quanto guardar por mês.</span>
-      <button class="btn primary" onClick=${() => openGoalForm()}><${Icon} name="plus" />Nova meta</button></div>
     ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : !data.length
-      ? html`<div class="card"><${Empty} icon="flag" title="Nenhuma meta">Reserva de emergência, viagem, troca do carro…<//></div>`
-      : html`<div class="grid cols-2">${data.map((g) => html`<${GoalCard} key=${g.id} g=${g} />`)}</div>`}
+      ? html`<div class="card"><${Empty} icon="flag" title="Nenhuma meta">Reserva de emergência, viagem, troca do carro… Diga quanto e até quando:
+          o app monta o plano de quanto guardar por mês.
+          <div style="margin-top:12px"><button class="btn primary" onClick=${() => openGoalForm()}><${Icon} name="plus" />Nova meta</button></div><//></div>`
+      : html`
+        <div class="grid cols-2">
+          <div class="card row nowrap" style="gap:16px">
+            <${Ring} value=${saved} max=${target} size=${88} stroke=${9} />
+            <div class="stack-sm" style="min-width:0"><span class="overline">Guardado nas metas</span>
+              <span class="big-num money" style="font-size:28px">${f.money(saved)}</span>
+              <span class="small muted">de ${f.money(target)}${monthly ? ` · plano de ${f.money(monthly)}/mês` : ""}</span></div>
+          </div>
+          <div class="card lime next-step" style="cursor:default">
+            <span class="ic"><${Icon} name="flag" /></span>
+            <span class="grow"><span class="overline">Nova meta</span><b>Diga quanto e até quando: o plano sai na hora</b></span>
+            <button class="go" aria-label="Nova meta" onClick=${() => openGoalForm()}><${Icon} name="plus" /></button>
+          </div>
+        </div>
+        ${active.length ? html`<div class="grid cols-2">${active.map((g) => html`<${GoalCard} key=${g.id} g=${g} />`)}</div>` : null}
+        ${done.length ? html`<h2 class="section-title"><span>Concluídas e pausadas</span></h2>
+          <div class="grid cols-2">${done.map((g) => html`<${GoalCard} key=${g.id} g=${g} />`)}</div>` : null}`}
   </div>`;
 }
 
@@ -238,19 +279,36 @@ function GoalCard({ g }) {
     await api.del(`/api/goals/${g.id}/contributions/${c.id}`);
     changed();
   };
-  return html`<div class=${`card stack-sm ${g.active ? "" : "faint"}`}>
-    <div class="row between nowrap"><b class="ellipsis">${g.name}</b>
-      <span class="row nowrap">${g.pct >= 1 ? html`<${Badge} tone="pos">concluída<//>` : g.late ? html`<${Badge} tone="neg">prazo passou<//>` : null}
-        <button class="icon-btn" aria-label="Editar meta" onClick=${() => openGoalForm(g)}><${Icon} name="edit" /></button></span></div>
-    <div class="row between"><span class="money" style="font-size:22px;font-weight:650">${f.money(g.progress)}</span><span class="muted small">de ${f.money(g.target)}</span></div>
-    <${Progress} value=${Number(g.progress)} max=${Number(g.target)} tone="pos" />
-    <div class="small muted">${g.missing > 0 ? `Faltam ${f.money(g.missing)}` : "Meta atingida"}${g.target_date ? ` · até ${f.dmy(g.target_date)}` : ""}
-      ${g.monthly_needed && g.missing > 0 ? html`<br />Guardar <b class="money">${f.money(g.monthly_needed)}</b> por mês (${f.plural(g.months_left, "mês", "meses")}).` : null}</div>
-    ${g.account_id ? html`<span class="xs muted">Acompanha o saldo de ${g.account}.</span>` : html`<div class="row">
-      <button class="btn sm primary" onClick=${() => openContribution(g)}>Guardar</button>
-      ${g.contributions.length ? html`<button class="link" onClick=${() => setHist(!hist)}>${hist ? "Esconder" : `Aportes (${g.contributions.length})`}</button>` : null}</div>`}
-    ${hist ? html`<div class="list">${g.contributions.map((c) => html`<div class="item" key=${c.id}><span class="main"><span class="title money">${f.signed(c.amount)}</span>
-      <span class="desc">${f.dmy(c.date)}${c.notes ? ` · ${c.notes}` : ""}</span></span><button class="icon-btn" aria-label="Excluir aporte" onClick=${() => removeContribution(c)}><${Icon} name="trash" /></button></div>`)}</div>` : null}
+  const toggle = async () => {
+    await api.put(`/api/goals/${g.id}`, { active: !g.active });
+    toast(g.active ? "Meta pausada" : "Meta retomada");
+    changed();
+  };
+  const complete = g.pct >= 1;
+  return html`<div class=${`card stack ${g.active || complete ? "" : "paused"}`}>
+    <div class="row nowrap" style="gap:14px;align-items:flex-start">
+      <${Ring} value=${Number(g.progress)} max=${Number(g.target)} size=${72} stroke=${8} />
+      <div class="stack-sm grow">
+        <div class="row between nowrap"><b class="ellipsis" style="font-size:17px">${g.name}</b>
+          <button class="icon-btn sm plain" aria-label="Editar meta" onClick=${() => openGoalForm(g)}><${Icon} name="edit" /></button></div>
+        <span class="money"><b class="big-num" style="font-size:24px">${f.money(g.progress)}</b> <span class="muted small">de ${f.money(g.target)}</span></span>
+        <span class="row" style="gap:6px">${complete ? html`<${Badge} tone="pos">concluída<//>` : !g.active ? html`<${Badge}>pausada<//>`
+          : g.late ? html`<${Badge} tone="warn">prazo passou<//>` : g.target_date ? html`<${Badge} tone="accent">até ${f.monthShort(g.target_date)}<//>` : null}</span>
+      </div>
+    </div>
+    ${!complete ? html`<dl class="kv">
+      <dt>Falta</dt><dd class="money">${f.money(g.missing)}</dd>
+      ${g.monthly_needed ? html`<dt>Seu plano</dt><dd class="money">${f.money(g.monthly_needed)}/mês · ${f.plural(g.months_left, "mês", "meses")}</dd>` : null}
+    </dl>` : null}
+    <div class="row">
+      ${g.account_id ? html`<span class="xs muted grow">Acompanha o saldo de ${g.account}.</span>`
+        : html`<button class="btn sm primary" onClick=${() => openContribution(g)}><${Icon} name="plus" />Guardar</button>
+          ${g.contributions.length ? html`<button class="btn sm ghost" onClick=${() => setHist(!hist)}>${hist ? "Esconder aportes" : `Aportes (${g.contributions.length})`}</button>` : null}`}
+      ${!complete ? html`<button class="btn sm ghost" onClick=${toggle}>${g.active ? "Pausar" : "Retomar"}</button>` : null}
+    </div>
+    ${hist ? html`<div class="list">${g.contributions.map((c) => html`<div class="item" key=${c.id}><span class=${`dot ${Number(c.amount) < 0 ? "" : "pos"}`}><${Icon} name=${Number(c.amount) < 0 ? "out" : "in"} /></span>
+      <span class="main"><span class="title money">${f.signed(c.amount)}</span>
+      <span class="desc">${f.dmy(c.date)}${c.notes ? ` · ${c.notes}` : ""}</span></span><button class="icon-btn plain" aria-label="Excluir aporte" onClick=${() => removeContribution(c)}><${Icon} name="trash" /></button></div>`)}</div>` : null}
   </div>`;
 }
 
@@ -274,11 +332,17 @@ function ContributionForm({ g, close }) {
     </div><//>`;
 }
 
-const openGoalForm = (g = null) => openSheet((close) => html`<${GoalForm} g=${g} close=${close} />`);
+export const openGoalForm = (g = null) => openSheet((close) => html`<${GoalForm} g=${g} close=${close} />`);
+
+/** Meses inteiros até a data (a mesma conta do servidor: dias ÷ 30,44, no mínimo 1). */
+const monthsUntil = (iso) => Math.max(1, Math.round((f.parse(iso) - f.parse(f.today())) / 86400000 / 30.44));
+const PLAN_MONTHS = [6, 12, 24];
 
 function GoalForm({ g, close }) {
+  const { accounts } = useStore();
   const [v, setV] = useState({ name: g?.name || "", target: g ? Number(g.target) : null, target_date: g?.target_date || "", account_id: g?.account_id ?? null,
     notes: g?.notes || "", active: g ? g.active : true, linked: !!g?.account_id });
+  const { data: cap } = useData("/api/goals/capacity");
   const put = (p) => setV((s) => ({ ...s, ...p }));
   const save = async () => {
     if (!v.name.trim()) return toast("Dê um nome à meta");
@@ -299,17 +363,52 @@ function GoalForm({ g, close }) {
     changed();
     close(true);
   };
+
+  // o plano: quanto guardar por mês para chegar no prazo, comparado com o que sobra em média
+  const saved = v.linked ? Number(accounts.find((a) => a.id === v.account_id)?.balance || 0)
+    : g && !g.account_id ? g.contributions.reduce((t, c) => t + Number(c.amount), 0) : 0;
+  const missing = Math.max(0, (v.target || 0) - saved);
+  const months = v.target_date && v.target_date > f.today() ? monthsUntil(v.target_date) : null;
+  const monthly = months && missing ? missing / months : null;
+  const room = cap?.media_sobra !== null && cap?.media_sobra !== undefined ? Number(cap.media_sobra) : null;
+  const dateIn = (n) => { const d = f.parse(f.today()); return f.iso(new Date(d.getFullYear(), d.getMonth() + n, d.getDate())); };
+  const options = PLAN_MONTHS.map((n) => ({ n, date: dateIn(n), amount: missing / n }));
+  if (room && room > 0 && missing) {
+    const n = Math.ceil(missing / room);
+    if (n <= 120 && !PLAN_MONTHS.includes(n)) options.push({ n, date: dateIn(n), amount: missing / n, fit: true });
+  }
+
   return html`<${Sheet} title=${g ? "Editar meta" : "Nova meta"} close=${close} foot=${html`
-    ${g ? html`<button class="btn danger" onClick=${remove}>Excluir</button>` : null}<${AsyncButton} cls="btn primary" onClick=${save}>Salvar<//>`}>
+    ${g ? html`<button class="btn danger" onClick=${remove}>Excluir</button>` : null}<${AsyncButton} cls="btn primary" onClick=${save}>${months ? "Usar este plano" : "Salvar"}<//>`}>
     <div class="form">
       <${Field} label="Nome"><input value=${v.name} maxlength="255" placeholder="Ex.: Reserva de emergência" onInput=${(e) => put({ name: e.target.value })} /><//>
-      <div class="two form">
-        <${Field} label="Valor da meta"><${MoneyInput} value=${v.target} onInput=${(target) => put({ target })} /><//>
-        <${Field} label="Prazo (opcional)"><input type="date" value=${v.target_date} onInput=${(e) => put({ target_date: e.target.value })} /><//>
-      </div>
+      <${Field} label="Quanto você quer juntar"><${MoneyInput} big value=${v.target} onInput=${(target) => put({ target })} /><//>
       <${Switch} checked=${v.linked} onChange=${(linked) => put({ linked })} label="Acompanhar o saldo de uma conta" hint="Ex.: a poupança onde você guarda; sem conta, registre os aportes à mão" />
       ${v.linked ? html`<${Field} label="Conta"><${AccountSelect} which="noncard" value=${v.account_id} empty="Escolha" onChange=${(account_id) => put({ account_id })} /><//>` : null}
-      ${g ? html`<${Switch} checked=${v.active} onChange=${(active) => put({ active })} label="Meta ativa" />` : null}
+
+      ${v.target ? html`<div class="stack-sm">
+        <h3>Seu plano</h3>
+        ${missing ? html`<div class="plan-options" role="radiogroup" aria-label="Prazo">${options.map((o) => html`<button type="button" role="radio"
+          aria-checked=${v.target_date === o.date} class=${`chip ${v.target_date === o.date ? "on" : ""}`} onClick=${() => put({ target_date: o.date })}>
+          <b class="money">${f.money(o.amount)}</b><small>${o.fit ? `no seu ritmo · ${o.n} meses` : `por mês · ${o.n} meses`}</small></button>`)}</div>` : null}
+        <${Field} label="Ou escolha a data"><input type="date" value=${v.target_date} min=${f.today()} onInput=${(e) => put({ target_date: e.target.value })} /><//>
+        <div class="plan-head">
+          ${monthly ? html`<span class="small">Guardar por mês</span><span class="val money">${f.money(monthly)}</span>`
+            : missing ? html`<span class="small">Escolha um prazo para ver quanto guardar por mês.</span>` : html`<span class="small"><b>Meta já atingida</b> com o que está guardado.</span>`}
+          <dl class="kv" style="margin-top:8px">
+            <dt>Meta</dt><dd class="money">${f.money(v.target)}</dd>
+            <dt>Já guardado</dt><dd class="money">${f.money(saved)}</dd>
+            <dt>Falta</dt><dd class="money">${f.money(missing)}</dd>
+            ${months ? html`<dt>Meses até o prazo</dt><dd>${months}</dd>` : null}
+          </dl>
+        </div>
+        ${room !== null ? html`<p class=${`small ${monthly && room < monthly ? "warn" : "muted"}`}>
+          ${room <= 0 ? `Nos últimos ${f.plural(cap.meses, "mês", "meses")} as despesas passaram das receitas: para guardar, algum gasto precisa cair.`
+            : monthly && monthly > room ? `Esse plano pede mais do que sobrou em média nos últimos ${f.plural(cap.meses, "mês", "meses")} (${f.money(room)}). Um prazo maior deixa mais folga.`
+            : `Sobrou em média ${f.money(room)} por mês nos últimos ${f.plural(cap.meses, "mês", "meses")}${monthly ? `: o plano usa ${f.pct(monthly / room)} disso.` : "."}`}</p>` : null}
+      </div>` : null}
+
+      ${g ? html`<${Switch} checked=${v.active} onChange=${(active) => put({ active })} label="Meta ativa" hint="Pausada, ela sai do Início e da soma das metas" />` : null}
       <${Field} label="Observação"><textarea maxlength="2000" value=${v.notes} onInput=${(e) => put({ notes: e.target.value })}></textarea><//>
     </div><//>`;
 }

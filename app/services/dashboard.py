@@ -91,4 +91,5 @@ def dashboard(db: Session, person, today: date) -> dict:
         "faturas_proximas": [{**i, "card": names.get(i["account_id"])} for i in sorted(invoices_soon, key=lambda i: i["due_date"])],
         "atrasados": overdue, "revisar": review,
         "orcamento": budget,
+        "alertas_orcamento": budgets.alerts(db, m0, person, today),
     }

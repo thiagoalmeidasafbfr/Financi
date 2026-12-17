@@ -6,16 +6,20 @@ Início, de Lançamentos, das Contas e dos Relatórios sempre batem.
 
 ## O que tem
 
-A navegação tem 5 áreas e um botão **+** (no celular, a barra de baixo e o botão flutuante; no computador, a barra
-lateral). Toda lista abre o que mostra.
+A navegação tem 5 áreas e um botão **+** (no celular, a barra flutuante de baixo com o **+** no meio e Contas pelos
+atalhos do Início; no computador, a barra lateral). Toda lista abre o que mostra.
 
-- **Início**: saldo em contas, disponível no mês (depois do que falta pagar) e previsto no fim do mês; receitas,
-  despesas e resultado do mês contra o mês anterior, o ritmo de gasto e a média de 3 meses; gráfico dos últimos
-  6 meses; despesas por categoria; consumo do orçamento; contas e cartões; atrasados, faturas vencidas e próximos
-  vencimentos. Num banco novo, mostra os primeiros passos.
+- **Início**: o cartão do saldo em contas (com o olho para esconder os valores), o disponível no mês e o que entrou
+  e saiu; atalhos (lançar, orçamento, meta, contas); avisos de atrasados, faturas vencidas, importados para revisar e
+  **categorias que passaram de 75% do limite** (com Dispensar); o **próximo passo** tirado dos dados (acertar um
+  atraso, pagar o que vence, definir orçamento, guardar para uma meta); orçamento restante e quanto dá por dia;
+  previsto no fim do mês; metas com o anel de progresso; o mês contra o anterior, o ritmo de gasto e a média de
+  3 meses; gráfico dos últimos meses; para onde foi o dinheiro; contas e cartões; próximos vencimentos. Num banco
+  novo, mostra os primeiros passos.
 - **Lançamentos**: receitas, despesas e transferências do mês (ou de um período), com busca e filtros por tipo,
   situação (pago, pendente, atrasado), conta, categoria e período; totais; pagar em um toque (com Desfazer);
-  categorizar vários de uma vez; fila **Para revisar** dos importados; exportar CSV.
+  excluir pela lixeira da linha (no computador) ou **Selecionar** vários e excluir ou categorizar de uma vez; fila
+  **Para revisar** dos importados; exportar CSV.
 - **O formulário do +**: despesa, receita ou transferência; valor, descrição (a categoria vem sozinha pelos
   lançamentos parecidos e pelas regras), categoria e subcategoria, conta ou cartão, data (competência), vencimento,
   pago/pendente e observação. **Repetir** (todo mês, semana ou ano; sem fim, N vezes ou até uma data) cria uma
@@ -29,15 +33,32 @@ lateral). Toda lista abre o que mostra.
   - *Empréstimos*: empréstimo, consignado, financiamento, cheque especial e acordo; parcelas pagas e restantes,
     saldo devedor (valor para quitar hoje), simular e registrar a quitação, ordem sugerida para quitar.
 - **Planejamento**
-  - *Orçamento*: limite por categoria (todo mês ou só num mês), gasto × limite com a marca do ritmo do mês,
-    subcategorias, sugestão pela média dos últimos 3 meses.
+  - *Mês a mês*: o planejamento como planilha, de 6 ou 12 meses. Uma linha por recorrência, parcela, empréstimo e
+    conta agendada, e os gastos do dia a dia por categoria; entradas, saídas (com o orçamento ainda livre), resultado
+    e **saldo previsto** de cada mês, e a coluna *Em atraso*. Tocar num valor abre o editor: **Só em fevereiro**
+    (Enter) muda só aquele mês, **De fevereiro em diante** muda dali para a frente (e o valor da recorrência);
+    também marcar pago, **Excluir de fevereiro** ou **Encerrar daqui em diante**. Célula com vários lançamentos abre
+    a lista (abrir ou excluir cada um, ou todos); célula vazia lança naquele mês com a descrição, conta e categoria
+    da linha; a lixeira da linha exclui o agendado ou abre a recorrência (encerrar ou excluir tudo).
+  - *Orçamento*: limite por categoria (todo mês ou só num mês); o medidor do limite do mês, planejado × gasto e
+    quanto dá por dia; aviso nas categorias a partir de 75% (coral só quando estourou); gasto × limite com a marca
+    do ritmo do mês, subcategorias, sugestão pela média dos últimos 3 meses.
   - *Recorrentes e parcelas*: quanto da renda de cada um dos próximos 12 meses já está comprometido; recorrências,
     parcelamentos e encerrados (editar, encerrar, excluir); quando cada compromisso termina e quanto libera por mês.
-  - *Metas*: valor, prazo, quanto guardar por mês; aportes e retiradas à mão ou acompanhando o saldo de uma conta.
-- **Relatórios**: receitas × despesas mensal (12 meses ou por ano) e anual; por categoria (mês, ano ou datas, com
-  comparação ao período anterior e subcategorias); evolução do saldo (6 a 36 meses); projeção dos próximos meses.
+  - *Metas*: valor e prazo com **Seu plano**: opções de quanto guardar por mês (6, 12 ou 24 meses, e no seu ritmo,
+    pela média do que sobrou nos últimos 3 meses), meta / já guardado / falta / meses, e o aviso quando o plano pede
+    mais do que costuma sobrar. Anel de progresso, aportes e retiradas à mão ou acompanhando o saldo de uma conta,
+    pausar e retomar.
+- **Relatórios**: receitas e despesas em blocos com a tendência, receitas × despesas mensal (12 meses ou por ano) e
+  anual; por categoria com a rosca de participação (mês, ano ou datas, com comparação ao período anterior e
+  subcategorias); evolução do saldo (6 a 36 meses); projeção dos próximos meses.
 - **Ajustes**: aparência (automático, claro, escuro); importar extratos OFX ou CSV e a planilha de planejamento, com
-  histórico e desfazer; categorias e subcategorias; regras de categorização; pessoas; acesso (senha e Face ID).
+  histórico e desfazer; categorias e subcategorias; regras de categorização; pessoas; acesso (senha e Face ID);
+  **Apagar todos os dados** (mostra o que existe e só apaga digitando APAGAR; ficam a senha e o Face ID, e as
+  categorias voltam ao padrão).
+- **Visual**: cartões arredondados sem borda, botões em pílula, números em Khand e texto em Hind (fontes servidas
+  pelo próprio app); navy, roxo, verde-limão e laranja, com claro e escuro. Calma em vez de alarme: atraso e 75% do
+  limite em laranja, coral só quando o gasto passou do limite.
 - **Casal**: contas, cartões e empréstimos têm titular (ou são conjuntos); o seletor no topo filtra tudo por pessoa.
 
 ### Importação
@@ -176,14 +197,14 @@ ruff check .
 ```
 
 - `tests/test_*.py`: cálculos (saldos, transferências, faturas, parcelas, recorrências, empréstimos, orçamento,
-  metas, relatórios), importação de OFX, de CSV (formatos de vários bancos) e da planilha, migração de um banco no
-  formato antigo (saldos preservados)
-  e a API.
+  aviso a 75%, metas e o plano, relatórios, o Mês a mês), importação de OFX, de CSV (formatos de vários bancos) e da
+  planilha, migração de um banco no formato antigo (saldos preservados), excluir vários, apagar tudo e a API.
 - `tests/e2e/`: o app num navegador de verdade (Playwright), a partir de um banco vazio: cadastrar conta e cartão,
-  despesa, transferência, compra parcelada, pagar fatura, limite de orçamento, meta, alterar uma recorrência "deste
-  em diante", excluir, importar fatura em CSV, abrir todas as telas e usar no celular, conferindo saldos e faturas
-  pela API. Precisa do
-  navegador: `playwright install chromium` (sem ele, esses testes são pulados).
+  despesa, transferência, compra parcelada, pagar fatura, limite de orçamento, meta com plano, alterar uma
+  recorrência "deste em diante", mudar o aluguel no Mês a mês (só um mês, dali em diante, excluir um mês, encerrar),
+  excluir um e vários, importar fatura em CSV, aviso de orçamento a 75%, abrir todas as telas, usar no celular e
+  apagar todos os dados, conferindo saldos e faturas pela API. Precisa do navegador:
+  `playwright install chromium` (sem ele, esses testes são pulados).
 
 ## Estrutura
 
@@ -197,19 +218,21 @@ app/
   core/              dinheiro (Decimal), datas (fuso de São Paulo) e erros de negócio
   services/          regras de negócio, sem HTTP:
                        ledger (lançamentos, transferências, pagar), cards (faturas e limite), series (recorrências
-                       e parcelas), loans, budgets, goals, planning (compromissos), reports, dashboard, categorize,
-                       imports (OFX e CSV), sheet (planilha), catalog (cadastros), scope (filtro por pessoa)
+                       e parcelas), loans, budgets (e o aviso a 75%), goals (e quanto sobra por mês), planning
+                       (compromissos), grid (Mês a mês), reports, dashboard, categorize, imports (OFX e CSV),
+                       sheet (planilha), catalog (cadastros), scope (filtro por pessoa), reset (apagar tudo)
   api/               rotas finas: validam a entrada (schemas.py) e chamam os serviços
   integrations/      leitura de OFX e de CSV, normalização de texto e IA (Claude)
   migrations/        Alembic: 0001 (banco da versão anterior) e 0002 (livro-caixa único + conversão dos dados)
   index.html, sw.js  a página e o service worker
 public/static/
-  app.js             casca: navegação, barra lateral / barra de baixo, botão +
+  app.js             casca: navegação, barra lateral / barra flutuante com o + no meio
   lib/               formatação, estado (store), chamadas à API, rotas, autenticação
-  ui/                componentes, gráficos em SVG, lista de lançamentos
+  ui/                componentes (anel, medidor, avisos), gráficos em SVG (barras, linha, rosca), lista de lançamentos
   pages/             Início, Lançamentos, formulário do +, Contas, Cartões, Empréstimos, Planejamento,
-                     Relatórios, Ajustes, entrada
-  styles/            tokens (cores claro/escuro, espaçamentos) e estilos
+                     Mês a mês (monthgrid.js), Relatórios, Ajustes, entrada
+  fonts/             Khand e Hind (woff2, licença SIL OFL), servidas pelo próprio app
+  styles/            tokens (cores claro/escuro, tipografia, espaçamentos) e estilos
   vendor/            Preact + htm (13 KB, sem etapa de build)
 tests/               testes do backend, extratos OFX de exemplo (fixtures/) e e2e/
 docs/                auditoria da versão anterior e proposta da reconstrução

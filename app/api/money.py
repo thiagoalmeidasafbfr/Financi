@@ -11,7 +11,7 @@ from ..core import dates
 from ..core.errors import Invalid, NotFound
 from ..db import get_session
 from ..models import Series
-from ..services import budgets, cards, catalog, dashboard, goals, ledger, loans, planning, reports, scope, series
+from ..services import budgets, cards, catalog, dashboard, goals, grid, ledger, loans, planning, reports, scope, series
 from .deps import commit, fresh, today
 from .schemas import BudgetIn, ContributionIn, GoalIn, InvoicePay, LoanIn, PayoffIn, SeriesEnd, SeriesPatch
 
@@ -163,6 +163,12 @@ def list_goals(db: Session = Depends(get_session), day: date = Depends(today)):
     return goals.overview(db, day)
 
 
+@router.get("/goals/capacity")
+def goal_capacity(db: Session = Depends(get_session), day: date = Depends(today)):
+    """Média do que sobra por mês (para sugerir o plano de uma meta)."""
+    return goals.capacity(db, day)
+
+
 @router.post("/goals", status_code=201)
 def create_goal(body: GoalIn, db: Session = Depends(get_session)):
     return commit(db, {"id": goals.save(db, body.data()).id})
@@ -196,6 +202,13 @@ def delete_contribution(gid: int, cid: int, db: Session = Depends(get_session)):
 def get_commitments(person: str | None = None, months: int = Query(12, ge=3, le=24), db: Session = Depends(get_session),
                     day: date = Depends(today)):
     return planning.commitments(db, person, day, months)
+
+
+@router.get("/planning/grid")
+def get_grid(person: str | None = None, months: int = Query(12, ge=1, le=grid.MAX_MONTHS), db: Session = Depends(get_session),
+             day: date = Depends(today)):
+    """Mês a mês: recorrências, parcelas e contas agendadas em linhas, um mês por coluna."""
+    return grid.month_grid(db, person, day, months)
 
 
 # ---------------------------------------------------------------- relatórios

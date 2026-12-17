@@ -465,6 +465,15 @@ def delete(db: Session, tid: int, today: date, scope_: str = "one") -> int:
     return 1
 
 
+def bulk_delete(db: Session, ids: list[int], today: date) -> int:
+    """Exclui os lançamentos escolhidos, cada um só ele (a série continua); os dois lados de uma transferência saem juntos."""
+    removed = 0
+    for tid in dict.fromkeys(ids):
+        if db.get(Transaction, tid) is not None:  # o outro lado de uma transferência já pode ter saído
+            removed += delete(db, tid, today, "one")
+    return removed
+
+
 def bulk_category(db: Session, ids: list[int], category_id: int | None) -> int:
     cat = db.get(Category, category_id) if category_id is not None else None
     if category_id is not None and cat is None:
@@ -511,6 +520,8 @@ def query(db: Session, f: dict, today: date) -> Select:
     if f.get("review"):
         q = q.where(Transaction.kind != "transferencia", Transaction.reviewed.is_(False),
                     or_(Transaction.category_id.is_(None), Transaction.categorized_by == "ia"))
+    if f.get("ids"):
+        q = q.where(Transaction.id.in_(f["ids"]))
     for key in ("series_id", "invoice_id", "import_id"):
         if f.get(key):
             q = q.where(getattr(Transaction, key) == f[key])

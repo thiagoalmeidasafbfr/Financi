@@ -7,10 +7,11 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from ..core import dates
 from ..core.errors import Invalid, NotFound
 from ..core.money import ZERO, D
 from ..models import Account, Goal, GoalContribution
-from . import ledger
+from . import ledger, reports
 
 
 def get(db: Session, gid: int) -> Goal:
@@ -42,6 +43,19 @@ def overview(db: Session, today: date) -> list[dict]:
                               for c in sorted(g.contributions, key=lambda c: c.date, reverse=True)],
         })
     return out
+
+
+def capacity(db: Session, today: date, months: int = 3) -> dict:
+    """Quanto sobra por mês, em média (receitas − despesas dos últimos meses fechados com movimento):
+    a base para sugerir o plano de uma meta."""
+    m0 = dates.month_start(today)
+    start = dates.add_months(m0, -months)
+    flows = reports.flows(db, start, dates.month_end(dates.add_months(m0, -1)), None)
+    used = [v for v in flows.values() if v["receitas"] or v["despesas"]]
+    if not used:
+        return {"media_sobra": None, "meses": 0}
+    left = sum((v["receitas"] - v["despesas"] for v in used), ZERO) / len(used)
+    return {"media_sobra": D(left).quantize(D("0.01")), "meses": len(used)}
 
 
 def save(db: Session, data: dict, goal: Goal | None = None) -> Goal:

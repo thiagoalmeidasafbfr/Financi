@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Financi</title>
   <meta name="description" content="Finanças pessoais: contas, cartões, lançamentos, planejamento e relatórios.">
-  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d1016" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#040932" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -18,7 +18,7 @@
     // tema escolhido em Ajustes, antes do primeiro desenho (sem escolha: segue o sistema)
     try {
       var t = localStorage.getItem("financi-tema");
-      if (t === "navy") { t = "dark"; localStorage.setItem("financi-tema", t); } // tema da versão anterior
+      if (t === "navy") { t = "dark"; localStorage.setItem("financi-tema", t); } // tema de uma versão anterior
       if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
     } catch (e) { /* navegação privada */ }
     // iPhone/iPad: o Safari dá zoom ao focar campo com fonte < 16px; maximum-scale evita isso (a pinça segue liberada no iOS)
@@ -26,6 +26,10 @@
       document.querySelector('meta[name="viewport"]').setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover");
     }
   </script>
+  <link rel="preload" href="/static/fonts/khand-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/hind-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/hind-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="stylesheet" href="/static/styles/tokens.css">
   <link rel="stylesheet" href="/static/styles/app.css">
   <link rel="modulepreload" href="/static/vendor/preact-htm.js">
