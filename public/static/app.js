@@ -24,6 +24,7 @@ const NAV = [
   ["inicio", "Início", "home"],
   ["lancamentos", "Lançamentos", "list"],
   ["contas", "Contas", "wallet"],
+  ["consignados", "Consignados", "loan"],
   ["planejamento", "Planejamento", "target"],
   ["relatorios", "Relatórios", "chart"],
   ["aprender", "Aprender", "book"],
@@ -41,8 +42,9 @@ function screen(route, accounts) {
       if (sub === "conta") return [name(num(id)) || "Conta", html`<${AccountDetail} id=${num(id)} route=${route} />`, "#/contas"];
       if (sub === "cartoes" && id) return [name(num(id)) || "Cartão", html`<${CardDetail} id=${num(id)} route=${route} />`, "#/contas/cartoes"];
       if (sub === "cartoes") return ["Contas", html`<${CardsList} />`];
-      if (sub === "emprestimos") return ["Contas", html`<${Loans} />`];
+      if (sub === "emprestimos") return ["Consignados", html`<${Loans} />`]; // endereço antigo
       return ["Contas", html`<${AccountsList} />`];
+    case "consignados": return ["Consignados", html`<${Loans} />`];
     case "planejamento":
       if (sub === "orcamento") return ["Planejamento", html`<${Budget} route=${route} />`];
       if (sub === "compromissos") return ["Planejamento", html`<${Commitments} route=${route} />`];

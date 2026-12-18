@@ -164,6 +164,8 @@ class LoanIn(In):
     total: Annotated[int, Field(ge=1, le=480)] | None = None
     paid_count: Annotated[int, Field(ge=0, le=480)] | None = None
     balance: Positive | None = None
+    principal: Positive | None = None
+    contracted_on: dt.date | None = None
     account_id: int | None = None
     category_id: int | None = None
     notes: LongText | None = None

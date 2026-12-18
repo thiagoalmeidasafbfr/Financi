@@ -121,6 +121,17 @@ def list_loans(person: str | None = None, db: Session = Depends(get_session), da
     return loans.overview(db, person, day)
 
 
+@router.get("/loans/simulate")
+def simulate_payoff(on: date, ids: str | None = None, person: str | None = None, months: int = Query(12, ge=3, le=24),
+                    db: Session = Depends(get_session), day: date = Depends(today)):
+    """Quitar um ou vários (ids=1,2; sem ids, todos) na data: desembolso, economia, alívio no caixa e saldo previsto."""
+    try:
+        chosen = [int(x) for x in ids.split(",") if x.strip()] if ids else None
+    except ValueError as exc:
+        raise Invalid("Lista de empréstimos inválida") from exc
+    return loans.simulate(db, person, chosen, on, day, months)
+
+
 @router.post("/loans", status_code=201)
 def create_loan(body: LoanIn, db: Session = Depends(get_session), day: date = Depends(today)):
     loan = loans.create(db, body.data(), day)

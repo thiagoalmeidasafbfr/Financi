@@ -1,5 +1,6 @@
 // Visão geral (Relatórios): semana, mês ou ano em frases simples e números — o que mudou, para onde foi o dinheiro,
-// receitas × despesas, gasto por dia, contas fixas e maiores gastos. Os insights vêm do servidor (sem IA).
+// maiores gastos e gasto por dia. Receitas × despesas ficam no Resumo; as contas fixas, em Planejamento.
+// Os insights vêm do servidor (sem IA).
 import { html } from "../vendor/preact-htm.js";
 import { qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
@@ -42,8 +43,6 @@ export function InsightCard({ i, data, compact }) {
 
 const shiftRef = (period, start, n) => (period === "semana" ? f.addDays(start, 7 * n)
   : period === "ano" ? `${Number(start.slice(0, 4)) + n}-01-01` : f.addMonths(start, n));
-const trendLabel = (period, s) => (period === "semana" ? f.dm(s) : period === "ano" ? s.slice(0, 4) : f.monthAbbr(s));
-const trendTitle = (period, s, e) => (period === "semana" ? `${f.dm(s)} a ${f.dm(e)}` : period === "ano" ? s.slice(0, 4) : f.monthLabel(s));
 
 /** Linha de comparação do bloco: no período em andamento, até hoje contra o mesmo ponto do anterior. */
 const VsPrevious = ({ data, field, prev }) => html`<span class="tile-sub">${data.previous.partial
@@ -77,7 +76,7 @@ export function Overview({ q, set }) {
     <section class="stack-sm" aria-label="Insights">
       <div class="section-head"><h3>O que mudou</h3><span class="small muted grow">comparado com ${prevLabel}</span>
         ${status?.ai ? html`<button class="btn sm ghost" onClick=${() => openAssistant(`Me explique o que mudou no meu dinheiro em ${data.label} e o que eu posso fazer.`)}><${Icon} name="chat" />Perguntar</button>` : null}</div>
-      <div class="insights">${data.insights.map((i) => html`<${InsightCard} key=${i.kind} i=${i} data=${data} />`)}</div>
+      <div class="insights">${data.insights.filter((i) => i.kind !== "maior_gasto" || !data.largest.length).map((i) => html`<${InsightCard} key=${i.kind} i=${i} data=${data} />`)}</div>
     </section>
 
     <div class="tiles four">
@@ -109,11 +108,11 @@ export function Overview({ q, set }) {
             <${Progress} value=${c.total} max=${cats[0].total} tone="goal" /></a>`)}</div>`}
       </div>
       <div class="card">
-        <div class="card-head"><h3>Receitas × despesas</h3><span class="row small muted" style="gap:12px">
-          <span><i class="legend-dot a"></i>Receitas</span><span><i class="legend-dot b"></i>Despesas</span></span></div>
-        <${Bars} key=${data.start} series=${[{ name: "Receitas", cls: "a" }, { name: "Despesas", cls: "b" }]}
-          rows=${trend.map((r) => ({ label: trendLabel(period, r.start), title: trendTitle(period, r.start, r.end), values: [r.receitas, r.despesas],
-            extra: period === "semana" ? null : html`<span>Sobrou: <b class=${`money ${r.receitas - r.despesas < 0 ? "neg" : "pos"}`}>${f.money(r.receitas - r.despesas)}</b></span>` }))} />
+        <div class="card-head"><h3>Maiores gastos</h3></div>
+        ${!data.largest.length ? html`<${Empty} icon="tag">Nenhum gasto neste período.<//>`
+          : html`<div class="list">${data.largest.map((t) => html`<button class="item" key=${t.id} onClick=${() => editTransaction(t.id)}>
+            <span class="main"><span class="title">${t.description}</span><span class="desc">${t.category} · ${f.dm(t.date)}</span></span>
+            <span class="end"><span class="money">${f.money(t.amount)}</span></span></button>`)}</div>`}
       </div>
     </div>
 
@@ -124,24 +123,6 @@ export function Overview({ q, set }) {
         rows=${data.daily.map((d) => ({ label: period === "semana" ? WEEKDAY[f.parse(d.date).getDay()] : String(Number(d.date.slice(8, 10))), title: f.longDate(d.date), values: [d.despesas] }))} />
     </div>` : null}
 
-    <div class="grid cols-2">
-      <div class="card">
-        <div class="card-head"><div><h3>Contas fixas</h3><span class="small muted">recorrências ativas, em valor por mês</span></div>
-          <b class="money">${f.money(data.recurring_month)}</b></div>
-        ${!data.recurring.length ? html`<${Empty} icon="repeat">Nenhuma despesa recorrente. Ao lançar, marque “Repetir” para aluguel, assinaturas e contas.<//>`
-          : html`<div class="list">${data.recurring.slice(0, 8).map((r) => html`<a class="item" key=${r.series_id} href="#/planejamento/compromissos">
-            <span class="main"><span class="title">${r.description}</span><span class="desc">${r.category} · próxima em ${f.dm(r.next_date)}</span></span>
-            <span class="end"><span class="money">${f.money(r.per_month)}</span>${r.frequency !== "mensal" ? html`<span class="xs muted">${f.money(r.amount)} ${f.FREQ[r.frequency]}</span>` : null}</span></a>`)}
-            ${data.recurring.length > 8 ? html`<a class="link" href="#/planejamento/compromissos">Ver todas (${data.recurring.length})</a>` : null}</div>`}
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Maiores gastos</h3></div>
-        ${!data.largest.length ? html`<${Empty} icon="tag">Nenhum gasto neste período.<//>`
-          : html`<div class="list">${data.largest.map((t) => html`<button class="item" key=${t.id} onClick=${() => editTransaction(t.id)}>
-            <span class="main"><span class="title">${t.description}</span><span class="desc">${t.category} · ${f.dm(t.date)}</span></span>
-            <span class="end"><span class="money">${f.money(t.amount)}</span></span></button>`)}</div>`}
-      </div>
-    </div>
     <p class="xs muted">Pela data de competência (compra no cartão conta na data da compra), pagos e pendentes. Transferências e pagamentos de fatura não entram.
       ${data.previous.partial ? " Com o período em andamento, a comparação usa o anterior até o mesmo ponto." : ""}</p>
   </div>`;

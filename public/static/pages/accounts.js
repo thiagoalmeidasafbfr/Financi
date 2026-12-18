@@ -10,7 +10,7 @@ import {
 import { TxGroups } from "../ui/txlist.js";
 import { openEntry } from "./entry.js";
 
-export const AREA_TABS = [["#/contas", "Contas e carteira"], ["#/contas/cartoes", "Cartões"], ["#/contas/emprestimos", "Empréstimos"]];
+export const AREA_TABS = [["#/contas", "Contas e carteira"], ["#/contas/cartoes", "Cartões"], ["#/consignados", "Consignados"]];
 
 export function AccountsList() {
   const { person } = useStore();
