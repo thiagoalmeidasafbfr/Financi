@@ -101,7 +101,7 @@ function LoanSheet({ l, close }) {
       ${l.payoff ? html`<div class=${`alert ${l.payoff.paid ? "info" : ""}`}><${Icon} name="check" /><span class="grow">Quitação de ${f.money(l.payoff.amount)} em ${f.dmy(l.payoff.date)}${l.payoff.paid ? " (paga)" : " (programada)"}</span></div>` : null}
       ${l.active ? html`<div class="card flat stack-sm">
         <h3>Simular quitação</h3>
-        <div class="two form" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="two form">
           <${Field} label="Data"><input type="date" value=${on} min=${f.today()} onInput=${(e) => e.target.value && setOn(e.target.value)} /><//>
           <${Field} label="Sai da conta"><${AccountSelect} which="pay" value=${account} onChange=${setAccount} /><//>
         </div>

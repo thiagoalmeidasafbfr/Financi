@@ -2,7 +2,7 @@
 
 Sai tudo o que é dado financeiro e cadastro: lançamentos, contas e cartões, faturas, recorrências, parcelamentos,
 empréstimos, orçamentos, metas, importações, pessoas, categorias e regras (as categorias e regras de partida
-voltam). Ficam o acesso (Face ID/digital cadastrados) e a cópia da versão anterior guardada na atualização
+voltam) e os grupos do Mês a mês. Ficam o acesso (Face ID/digital cadastrados) e a cópia da versão anterior guardada na atualização
 (tabelas fin_legacy_*, que o app não lê).
 """
 from __future__ import annotations
@@ -17,6 +17,8 @@ from ..models import (
     Category,
     Goal,
     GoalContribution,
+    GridGroup,
+    GridPlacement,
     ImportBatch,
     Invoice,
     Loan,
@@ -31,7 +33,8 @@ from . import series
 
 CONFIRMATION = "APAGAR"
 # ordem: quem aponta para outra tabela sai antes dela
-TABLES = (GoalContribution, Goal, Budget, Rule, Transaction, Loan, Series, Invoice, ImportBatch, Account, Category, Person)
+TABLES = (GridPlacement, GridGroup, GoalContribution, Goal, Budget, Rule, Transaction, Loan, Series, Invoice, ImportBatch,
+          Account, Category, Person)
 
 
 def counts(db: Session) -> dict[str, int]:

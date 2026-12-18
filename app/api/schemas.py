@@ -137,6 +137,23 @@ class SeriesEnd(In):
     from_date: dt.date
 
 
+GridSection = Literal["entradas", "fixas", "parcelas", "agendadas", "dia_a_dia"]
+RowKey = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class GridGroupIn(In):
+    name: Annotated[str, Field(max_length=120)] | None = None
+    section: GridSection | None = None
+    flow: Literal["entrada", "saida"] | None = None
+    keys: Annotated[list[RowKey], Field(max_length=500)] | None = None
+
+
+class GridPlaceIn(In):
+    key: RowKey
+    section: GridSection | None = None
+    group_id: int | None = None
+
+
 class LoanIn(In):
     name: Text | None = None
     loan_kind: Literal["emprestimo", "consignado", "financiamento", "cheque_especial", "acordo", "outro"] | None = None

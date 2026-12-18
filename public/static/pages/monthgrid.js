@@ -1,6 +1,7 @@
 // Mês a mês: o planejamento como planilha. Uma linha por recorrência, parcela, conta agendada ou categoria,
 // uma coluna por mês. Tocar num valor muda só aquele mês ou daquele mês em diante, exclui o mês ou encerra a série;
-// tocar numa célula vazia lança ali. Os totais e o saldo previsto são os mesmos da Projeção.
+// tocar numa célula vazia lança ali; tocar no nome abre a linha e permite movê-la para outra seção ou grupo.
+// Os totais e o saldo previsto são os mesmos da Projeção.
 import { html, useEffect, useState } from "../vendor/preact-htm.js";
 import { api, qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
@@ -11,6 +12,7 @@ import {
 } from "../ui/components.js";
 import { TxGroups, deleteTx } from "../ui/txlist.js";
 import { editTransaction, openEntry } from "./entry.js";
+import { openGroupSheet, openRowSheet } from "./gridgroups.js";
 import { PLAN_TABS, openSeries } from "./planning.js";
 
 const KIND_LABEL = { recorrente: "Recorrente", parcelado: "Parcelado", emprestimo: "Empréstimo" };
@@ -43,6 +45,9 @@ export function MonthGrid({ route }) {
     else openCellList({ title: row.label, sub: month ? f.monthLabel(month) : "Em atraso", ids: cell.ids });
   };
   const saved = (row, i) => { setFlash(`${row.key}:${i}`); setEdit(null); };
+  const editGroup = (id) => openGroupSheet({ data, group: data.groups.find((g) => g.id === id) });
+  const rowSheet = (r, s) => openRowSheet({ row: r, sectionKey: s.key, data, hint: rowHint(r), open: () => openRow(r, data), openLabel: openLabel(r),
+    remove: r.type === "series" || r.type === "scheduled" ? () => removeRow(r) : null });
 
   const Cell = ({ row, i, cell }) => {
     const cls = [i === 0 ? "now" : "", i === "late" ? "late" : "", cell ? "cell" : "empty-cell cell", cell && cell.paid === cell.ids.length ? "paid" : "",
@@ -52,13 +57,27 @@ export function MonthGrid({ route }) {
       onClick=${(e) => open(row, i, cell, e.currentTarget)} onKeyDown=${(e) => e.key === "Enter" && open(row, i, cell, e.currentTarget)}>${cellText(cell)}</td>`;
   };
 
+  const rowTr = (r, s, inSub) => html`<tr key=${r.key} class=${inSub ? "in-sub" : ""}>
+    <td class="lbl"><div class="name"><button onClick=${() => rowSheet(r, s)} title=${r.label}><span class="ellipsis" style="display:block">${r.label}</span>
+      <small>${rowHint(r)}</small></button>
+      ${r.type === "series" || r.type === "scheduled" ? html`<span class="row-tools">
+        <button class="icon-btn sm plain" aria-label=${`Excluir ${r.label}`} title="Excluir a linha" onClick=${() => removeRow(r)}><${Icon} name="trash" /></button></span>` : null}
+    </div></td>
+    ${late ? html`<${Cell} row=${r} i="late" cell=${r.late} />` : null}
+    ${r.cells.map((c, i) => html`<${Cell} row=${r} i=${i} cell=${c} />`)}
+  </tr>`;
+  const hintTr = (key, inSub) => html`<tr class=${`hint-row ${inSub ? "in-sub" : ""}`} key=${`vazio-${key}`}>
+    <td class="lbl" title="Toque no nome de uma linha e escolha este grupo">Sem linhas ainda</td>
+    ${late ? html`<td class="late"></td>` : null}${data.months.map((m) => html`<td key=${m}></td>`)}</tr>`;
+
   return html`<div class="stack">
     ${head}
     <div class="card grid-card">
       <div class="grid-tools">
-        <span class="small muted grow">Toque num valor para mudar só aquele mês ou dali em diante. Valores em R$.</span>
+        <span class="small muted grow">Toque num valor para mudar só aquele mês ou dali em diante; no nome da linha, para abrir ou mudar de grupo. Valores em R$.</span>
         <${Seg} value=${String(months)} onChange=${(m) => go("/planejamento", { meses: m === "6" ? "6" : null }, { replace: true })}
           options=${[["6", "6 meses"], ["12", "12 meses"]]} />
+        <button class="btn sm" onClick=${() => openGroupSheet({ data })}><${Icon} name="list" />Novo grupo</button>
         <button class="btn sm primary" onClick=${() => openEntry()}><${Icon} name="plus" />Nova linha</button>
       </div>
       ${empty ? html`<${Empty} icon="grid" title="Nada planejado ainda">Lance o aluguel, o salário ou uma compra parcelada com “Repetir” ou “Parcelar”:
@@ -66,18 +85,21 @@ export function MonthGrid({ route }) {
         <thead><tr><th class="lbl">Mês</th>${late ? html`<th class="late">Em atraso</th>` : null}
           ${data.months.map((m, i) => html`<th class=${i === 0 ? "now" : ""}>${f.monthShort(m)}</th>`)}</tr></thead>
         <tbody>
-          ${data.sections.map((s) => (s.rows.length || (s.key === "dia_a_dia" && data.budget) ? html`
-            <tr class="sec"><td class="lbl">${s.title}</td>${late ? html`<td class="late">${Number(s.late) ? f.number(s.late) : ""}</td>` : null}
+          ${data.sections.map((s) => (s.custom || s.rows.length || s.groups.length || (s.key === "dia_a_dia" && data.budget) ? html`
+            <tr class=${`sec ${s.custom ? "custom" : ""}`}><td class="lbl">${s.custom ? html`<div class="name">
+                <button class="grp" title="Editar o grupo" onClick=${() => editGroup(s.group_id)}><span class="ellipsis">${s.title}</span><${Icon} name="edit" /></button></div>` : s.title}</td>
+              ${late ? html`<td class="late">${Number(s.late) ? f.number(s.late) : ""}</td>` : null}
               ${s.totals.map((v, i) => html`<td class=${i === 0 ? "now" : ""}>${Number(v) ? f.number(v) : ""}</td>`)}</tr>
-            ${s.rows.map((r) => html`<tr key=${r.key}>
-              <td class="lbl"><div class="name"><button onClick=${() => openRow(r, data)} title=${r.label}><span class="ellipsis" style="display:block">${r.label}</span>
-                <small>${rowHint(r)}</small></button>
-                ${r.type === "series" || r.type === "scheduled" ? html`<span class="row-tools">
-                  <button class="icon-btn sm plain" aria-label=${`Excluir ${r.label}`} title="Excluir a linha" onClick=${() => removeRow(r)}><${Icon} name="trash" /></button></span>` : null}
-              </div></td>
-              ${late ? html`<${Cell} row=${r} i="late" cell=${r.late} />` : null}
-              ${r.cells.map((c, i) => html`<${Cell} row=${r} i=${i} cell=${c} />`)}
-            </tr>`)}
+            ${s.rows.filter((r) => !s.groups.some((g) => g.id === r.group_id)).map((r) => rowTr(r, s))}
+            ${s.custom && !s.rows.length ? hintTr(s.key) : null}
+            ${s.groups.map((g) => {
+              const mine = s.rows.filter((r) => r.group_id === g.id);
+              return html`<tr class="sub" key=${`g${g.id}`}><td class="lbl"><div class="name">
+                  <button class="grp" title="Editar o subgrupo" onClick=${() => editGroup(g.id)}><span class="ellipsis">${g.name}</span><${Icon} name="edit" /></button></div></td>
+                  ${late ? html`<td class="late">${Number(g.late) ? f.number(g.late) : ""}</td>` : null}
+                  ${g.totals.map((v, i) => html`<td class=${i === 0 ? "now" : ""}>${Number(v) ? f.number(v) : ""}</td>`)}</tr>
+                ${mine.map((r) => rowTr(r, s, true))}${mine.length ? null : hintTr(`g${g.id}`, true)}`;
+            })}
             ${s.key === "dia_a_dia" && data.budget ? html`<tr class="info"><td class="lbl" title="O que ainda pode ser gasto nas categorias com limite">Orçamento ainda livre</td>
               ${late ? html`<td class="late"></td>` : null}${data.budget.map((v, i) => html`<td class=${i === 0 ? "now" : ""}>${Number(v) ? f.number(v) : ""}</td>`)}</tr>` : null}
           ` : null))}
@@ -104,6 +126,12 @@ function rowHint(r) {
   if (r.type === "scheduled") return "agendado";
   if (r.type === "category") return "gasto do mês";
   return "avulsas";
+}
+
+function openLabel(r) {
+  if (r.type === "series") return r.series_kind === "parcelado" ? "Abrir parcelamento" : r.series_kind === "emprestimo" ? "Abrir empréstimo" : "Abrir recorrência";
+  if (r.type === "category") return "Ver no extrato";
+  return "Ver lançamentos";
 }
 
 /** O que a linha abre: a recorrência/parcelamento, os lançamentos agendados ou o extrato da categoria. */

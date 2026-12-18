@@ -47,6 +47,13 @@ junta os avisos.
     também marcar pago, **Excluir de fevereiro** ou **Encerrar daqui em diante**. Célula com vários lançamentos abre
     a lista (abrir ou excluir cada um, ou todos); célula vazia lança naquele mês com a descrição, conta e categoria
     da linha; a lixeira da linha exclui o agendado ou abre a recorrência (encerrar ou excluir tudo).
+    **Grupos**: tocar no nome da linha abre a linha (abrir a recorrência ou os lançamentos, excluir) e **Mover
+    para** outra seção ou grupo, por exemplo uma parcela do cartão que foi lançada como recorrência sai de Contas
+    fixas e vai para Parcelas e empréstimos. **Novo grupo** cria uma seção própria da tabela (nas saídas ou nas
+    entradas) ou um subgrupo dentro de uma seção (ex.: *Cartão C6* dentro de Parcelas), com subtotal, e escolhe as
+    linhas que entram; tocar no nome do grupo renomeia, muda de lugar, troca as linhas ou exclui (as linhas voltam
+    ao lugar automático). Mudar de lugar não altera os lançamentos, e saídas só vão para grupos de saídas (e entradas
+    para os de entradas), para os totais fecharem.
   - *Orçamento*: limite por categoria (todo mês ou só num mês); o medidor do limite do mês, planejado × gasto e
     quanto dá por dia; aviso nas categorias a partir de 75% (coral só quando estourou); gasto × limite com a marca
     do ritmo do mês, subcategorias, sugestão pela média dos últimos 3 meses.
@@ -250,6 +257,7 @@ ruff check .
 - `tests/e2e/`: o app num navegador de verdade (Playwright), a partir de um banco vazio: cadastrar conta e cartão,
   despesa, transferência, compra parcelada, pagar fatura, limite de orçamento, meta com plano, alterar uma
   recorrência "deste em diante", mudar o aluguel no Mês a mês (só um mês, dali em diante, excluir um mês, encerrar),
+  mover linhas e criar, mudar e excluir grupos no Mês a mês,
   excluir um e vários, importar fatura em CSV, aviso de orçamento a 75%, frases faladas e lançar falando (microfone
   simulado), recibo e assistente (IA simulada), ler uma lição, meta atingida com comemoração, baixar e restaurar o
   backup, exportar a planilha, editar e importar de volta (com desfazer), abrir todas as telas, usar no celular e apagar todos os dados, conferindo saldos e faturas pela API.
@@ -275,7 +283,8 @@ app/
                        assistant (retrato dos dados para a IA), receipts (recibo por foto), backup
   api/               rotas finas: validam a entrada (schemas.py) e chamam os serviços
   integrations/      leitura de OFX e de CSV, normalização de texto e IA (Claude)
-  migrations/        Alembic: 0001 (banco da versão anterior) e 0002 (livro-caixa único + conversão dos dados)
+  migrations/        Alembic: 0001 (banco da versão anterior), 0002 (livro-caixa único + conversão dos dados) e
+                     0003 (grupos do Mês a mês)
   index.html, sw.js  a página e o service worker
 public/static/
   app.js             casca: navegação, barra lateral / barra flutuante com o + no meio
@@ -284,7 +293,7 @@ public/static/
   ui/                componentes (anel, medidor, avisos), gráficos em SVG (barras, linha, rosca), lista de lançamentos,
                      sino, voz (voice.js) e dica de lição
   pages/             Início, Lançamentos, formulário do +, Contas, Cartões, Empréstimos, Planejamento (e a tela da
-                     meta), Mês a mês (monthgrid.js), Relatórios e Visão geral (insights.js), Aprender, assistente,
+                     meta), Mês a mês (monthgrid.js e os grupos em gridgroups.js), Relatórios e Visão geral (insights.js), Aprender, assistente,
                      Ajustes, entrada
   fonts/             Khand e Hind (woff2, licença SIL OFL), servidas pelo próprio app
   styles/            tokens (cores claro/escuro, tipografia, espaçamentos) e estilos
