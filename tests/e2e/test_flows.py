@@ -414,6 +414,56 @@ def test_mes_a_mes_muda_um_mes_ou_dali_em_diante(page):
     assert "2027-06" in got and not any(m >= "2027-07" for m in got)
 
 
+def grid_place(page, label):
+    """(seção, grupo) da linha no Mês a mês, pela API."""
+    g = api(page, "/api/planning/grid?months=6")
+    return next((s["key"], r["group_id"]) for s in g["sections"] for r in s["rows"] if r["label"] == label)
+
+
+def test_mes_a_mes_move_linhas_e_cria_grupos(page):
+    go(page, "planejamento")
+    grid = page.locator(".sheet-grid")
+    # a TV parcelada no cartão vai para um subgrupo novo dentro de Contas fixas, pelo nome da linha
+    grid.locator("td.lbl button", has_text="TV").click()
+    s = sheet(page)
+    expect(s.get_by_role("heading", name="TV")).to_be_visible()
+    s.get_by_role("button", name=re.compile("Novo grupo")).click()
+    s = sheet(page)
+    field(s, "Nome").fill("Cartão C6")
+    field(s, "Onde fica").select_option("fixas")
+    expect(s.locator("label.check", has_text="TV").locator("input")).to_be_checked()
+    s.locator("label.check", has_text="Aluguel").locator("input").check()
+    s.get_by_role("button", name="Criar grupo").click()
+    done(page, "criado com 2 linhas")
+    sub = grid.locator("tr.sub", has_text="Cartão C6")
+    expect(sub).to_be_visible()
+    expect(grid.locator("tr.in-sub", has_text="TV")).to_be_visible()
+    gid = next(g["id"] for g in api(page, "/api/planning/grid")["groups"] if g["name"] == "Cartão C6")
+    assert grid_place(page, "TV") == grid_place(page, "Aluguel") == ("fixas", gid)
+
+    # mover a linha de volta: escolhe a seção na lista
+    grid.locator("td.lbl button", has_text="TV").click()
+    sheet(page).get_by_role("button", name=re.compile("^Parcelas e empréstimos")).click()
+    done(page, "TV agora em Parcelas e empréstimos")
+    assert grid_place(page, "TV") == ("parcelas", None)
+
+    # o subgrupo vira uma seção própria e depois é excluído: o Aluguel volta para Contas fixas
+    sub.locator("button.grp").click()
+    s = sheet(page)
+    expect(s.get_by_role("heading", name="Editar grupo")).to_be_visible()
+    field(s, "Onde fica").select_option("own:saida")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Grupo “Cartão C6” salvo")
+    own = grid.locator("tr.sec.custom", has_text="Cartão C6")
+    expect(own).to_be_visible()
+    assert grid_place(page, "Aluguel") == (f"g{gid}", gid)
+    own.locator("button.grp").click()
+    sheet(page).get_by_role("button", name="Excluir grupo").click()
+    sheet(page).get_by_role("button", name="Excluir grupo").click()  # a confirmação
+    done(page, "Grupo “Cartão C6” excluído")
+    assert grid_place(page, "Aluguel") == ("fixas", None) and api(page, "/api/planning/grid")["groups"] == []
+
+
 def test_exclui_lancamento(page):
     go(page, "lancamentos")
     page.locator(".item", has_text="Mercado").click()

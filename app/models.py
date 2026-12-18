@@ -10,6 +10,8 @@
   Budget    limite por categoria (todo mês ou de um mês)
   Goal      meta: valor-alvo; progresso pelo saldo de uma conta ou pelos aportes (GoalContribution)
   Rule      estabelecimento → categoria (ou transferência), aprendida com as correções
+  GridGroup grupo do Mês a mês criado pela pessoa (seção nova ou subgrupo de uma seção) e GridPlacement, onde
+            cada linha movida fica
   Passkey   Face ID / digital de cada aparelho
   Meta      informações internas (relatório da migração)
 
@@ -32,6 +34,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -47,6 +50,8 @@ CATEGORY_KINDS = ("despesa", "receita")
 SERIES_KINDS = ("recorrente", "parcelado", "emprestimo")
 FREQUENCIES = ("mensal", "semanal", "anual")
 LOAN_KINDS = ("emprestimo", "consignado", "financiamento", "cheque_especial", "acordo", "outro")
+GRID_SECTIONS = ("entradas", "fixas", "parcelas", "agendadas", "dia_a_dia")
+GRID_FLOWS = ("entrada", "saida")
 
 
 class Person(Base):
@@ -260,6 +265,34 @@ class GoalContribution(Base):
     date: Mapped[date] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Money)  # negativo = retirada
     notes: Mapped[str | None] = mapped_column(String(255))
+
+
+class GridGroup(Base):
+    """Grupo do Mês a mês: uma seção nova da tabela (section vazio) ou um subgrupo dentro de uma das seções
+    (Contas fixas, Parcelas e empréstimos…). flow diz se soma nas entradas ou nas saídas."""
+    __tablename__ = "fin_grid_groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    section: Mapped[str | None] = mapped_column(String(20))
+    flow: Mapped[str] = mapped_column(String(10), default="saida")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class GridPlacement(Base):
+    """Onde fica uma linha do Mês a mês que a pessoa mudou de lugar: numa das seções ou num grupo.
+    row_key é a chave da linha na tabela (s12 = recorrência 12, a:despesa:iptu = agendados, c5 = categoria 5)."""
+    __tablename__ = "fin_grid_placements"
+
+    row_key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    section: Mapped[str | None] = mapped_column(String(20))
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("fin_grid_groups.id", ondelete="CASCADE"), index=True)
+
+
+@event.listens_for(Series, "after_delete")
+def _forget_grid_place(mapper, connection, target) -> None:
+    """A recorrência apagada sai também do grupo do Mês a mês (no SQLite o id pode voltar numa série nova)."""
+    connection.execute(GridPlacement.__table__.delete().where(GridPlacement.row_key == f"s{target.id}"))
 
 
 class Passkey(Base):

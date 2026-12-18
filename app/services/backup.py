@@ -1,8 +1,8 @@
 """Backup completo: baixa todos os dados num arquivo JSON e restaura a partir dele.
 
 O arquivo tem tudo o que o app usa (pessoas, contas e cartões, categorias e regras, lançamentos, faturas,
-recorrências, parcelamentos, empréstimos, orçamentos, metas e aportes, importações e o perfil). Ficam de fora o
-acesso (Face ID/digital, que é de cada aparelho) e a cópia da versão anterior (fin_legacy_*).
+recorrências, parcelamentos, empréstimos, orçamentos, metas e aportes, importações, grupos do Mês a mês e o perfil).
+Ficam de fora o acesso (Face ID/digital, que é de cada aparelho) e a cópia da versão anterior (fin_legacy_*).
 
 Restaurar substitui tudo pelo conteúdo do arquivo, numa transação só: se algo falhar, nada muda.
 """

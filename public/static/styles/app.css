@@ -304,7 +304,13 @@ a.alert:hover { filter: brightness(.98); }
 select.input.sm { min-height: 36px; font-size: var(--text-sm); width: auto; border-radius: var(--pill); }
 .amount-input { font: 600 40px/1 var(--display) !important; min-height: 64px !important; font-variant-numeric: tabular-nums; text-align: center; border-color: transparent !important; background: var(--card) !important; }
 .form { display: flex; flex-direction: column; gap: var(--space-4); }
-.form .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.form .two, .two.form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
+/* No iPhone o campo de data tem largura mínima própria e invadia a coluna vizinha. */
+.field input[type="date"], .field input[type="month"], .field input[type="time"] {
+  -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; overflow: hidden;
+  line-height: 45px; padding: 0 var(--space-3); text-align: left;
+}
+.field input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .check { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap); cursor: pointer; }
 .switch { appearance: none; width: 46px; height: 28px; border-radius: var(--pill); background: var(--line-strong); position: relative; cursor: pointer; flex: none; transition: background .15s; margin: 0; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
@@ -432,6 +438,19 @@ table.sheet-grid { border-collapse: separate; border-spacing: 0; width: max-cont
 .sheet-grid .row-tools { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0; }
 .sheet-grid tr:hover .row-tools { opacity: 1; }
 @media (hover: none) { .sheet-grid .row-tools { display: none; } }
+.sheet-grid tr.sub td { background: var(--card-2); font-weight: 600; height: 38px; }
+.sheet-grid tr.sub td.lbl { padding-left: 20px; }
+.sheet-grid tr.in-sub td.lbl { padding-left: 32px; }
+.sheet-grid .lbl button.grp { display: inline-flex; align-items: center; gap: 6px; width: auto; max-width: 100%; font: inherit; }
+.sheet-grid .lbl button.grp svg.i { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.sheet-grid .lbl button.grp:hover svg.i { color: var(--accent); }
+.sheet-grid tr.hint-row td { color: var(--muted); font-size: var(--text-xs); font-style: italic; height: 34px; }
+.move-list .sub .item { padding-left: 40px; }
+.pick-list { display: flex; flex-direction: column; border: 1.5px solid var(--line); border-radius: 14px; max-height: 340px; overflow: auto; }
+.pick-list .check { padding: 6px 14px; border-bottom: 1px solid var(--line); }
+.pick-list .check:last-child { border-bottom: 0; }
+.pick-list b, .pick-list small { display: block; }
+.pick-list small { color: var(--muted); font-size: var(--text-xs); }
 .grid-tools { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; padding: var(--space-4); }
 .grid-tools > .grow { flex: 1 1 260px; }
 @media (max-width: 700px) {

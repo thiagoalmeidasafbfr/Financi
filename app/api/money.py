@@ -13,7 +13,18 @@ from ..db import get_session
 from ..models import Series
 from ..services import budgets, cards, catalog, dashboard, goals, grid, insights, ledger, loans, planning, reports, scope, series
 from .deps import commit, fresh, today
-from .schemas import BudgetIn, ContributionIn, GoalIn, InvoicePay, LoanIn, PayoffIn, SeriesEnd, SeriesPatch
+from .schemas import (
+    BudgetIn,
+    ContributionIn,
+    GoalIn,
+    GridGroupIn,
+    GridPlaceIn,
+    InvoicePay,
+    LoanIn,
+    PayoffIn,
+    SeriesEnd,
+    SeriesPatch,
+)
 
 router = APIRouter(prefix="/api", tags=["planejamento e relatórios"], dependencies=[Depends(fresh)])
 
@@ -215,6 +226,33 @@ def get_grid(person: str | None = None, months: int = Query(12, ge=1, le=grid.MA
              day: date = Depends(today)):
     """Mês a mês: recorrências, parcelas e contas agendadas em linhas, um mês por coluna."""
     return grid.month_grid(db, person, day, months)
+
+
+@router.post("/planning/grid/groups", status_code=201)
+def create_grid_group(body: GridGroupIn, db: Session = Depends(get_session)):
+    """Grupo novo no Mês a mês: seção própria (sem section) ou subgrupo de uma seção; keys = linhas que vão para ele."""
+    g = grid.save_group(db, body.data())
+    return commit(db, {"id": g.id, "name": g.name, "section": g.section, "flow": g.flow})
+
+
+@router.put("/planning/grid/groups/{gid}")
+def update_grid_group(gid: int, body: GridGroupIn, db: Session = Depends(get_session)):
+    """Renomeia, muda de lugar e (com keys) troca as linhas do grupo."""
+    g = grid.save_group(db, body.data(), grid.get_group(db, gid))
+    return commit(db, {"id": g.id, "name": g.name, "section": g.section, "flow": g.flow})
+
+
+@router.delete("/planning/grid/groups/{gid}")
+def delete_grid_group(gid: int, db: Session = Depends(get_session)):
+    """Apaga o grupo; as linhas voltam ao lugar automático."""
+    return commit(db, {"returned": grid.delete_group(db, grid.get_group(db, gid))})
+
+
+@router.put("/planning/grid/place")
+def place_grid_row(body: GridPlaceIn, db: Session = Depends(get_session)):
+    """Move uma linha para uma seção ou grupo (sem os dois: volta ao lugar automático)."""
+    grid.place(db, body.key, body.section, body.group_id)
+    return commit(db, {"ok": True})
 
 
 # ---------------------------------------------------------------- relatórios
