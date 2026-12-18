@@ -149,6 +149,9 @@ export function Commitments({ route }) {
   const { data, error } = useData(withPerson("/api/commitments?months=12", person));
   const { data: list } = useData(withPerson(`/api/series${qs({ kind: view === "parcelado" ? "parcelado" : view === "recorrente" ? "recorrente" : null })}`, person));
   const series = (list || []).filter((s) => (view === "encerrados" ? !s.active : s.active));
+  // os consignados têm a tela deles (com o alívio de cada contrato): aqui entram só num atalho
+  const reliefs = (data?.reliefs || []).filter((r) => r.kind !== "emprestimo");
+  const loanReliefs = (data?.reliefs || []).filter((r) => r.kind === "emprestimo");
   return html`<div class="stack">
     <${Tabs} items=${PLAN_TABS} current="#/planejamento/compromissos" />
     ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`<${CommitmentsChart} data=${data} />`}
@@ -159,10 +162,14 @@ export function Commitments({ route }) {
         : view === "recorrente" ? "Nenhuma recorrência. Ao lançar, escolha “Repetir” para contas fixas como aluguel, escola e salário." : "Nada encerrado."}<//>`
         : html`<div class="list">${series.map((s) => html`<${SeriesRow} key=${s.id} s=${s} />`)}</div>`}
     </div>
-    ${data?.reliefs?.length ? html`<div class="card"><div class="card-head"><h3>Quando o orçamento alivia</h3></div><div class="list">
-      ${data.reliefs.map((r) => html`<${Item} key=${r.series_id} icon="check" tone="pos" title=${r.label}
-        desc=${`última ${r.kind === "parcelado" || r.kind === "emprestimo" ? "parcela" : "ocorrência"} em ${f.dmy(r.last)}`}
-        end=${html`<span class="money pos">libera ${f.money(r.amount)}/mês</span>`} endSub=${`a partir de ${f.monthShort(r.from_month)}`} />`)}</div></div>` : null}
+    ${reliefs.length || loanReliefs.length ? html`<div class="card"><div class="card-head"><h3>Quando o orçamento alivia</h3></div><div class="list">
+      ${reliefs.map((r) => html`<${Item} key=${r.series_id} icon="check" tone="pos" title=${r.label}
+        desc=${`última ${r.kind === "parcelado" ? "parcela" : "ocorrência"} em ${f.dmy(r.last)}`}
+        end=${html`<span class="money pos">libera ${f.money(r.amount)}/mês</span>`} endSub=${`a partir de ${f.monthShort(r.from_month)}`} />`)}
+      ${loanReliefs.length ? html`<${Item} icon="loan" title="Consignados" href="#/consignados"
+        desc=${`${f.plural(loanReliefs.length, "contrato termina", "contratos terminam")} no período: veja quando e quanto libera`}
+        end=${html`<span class="money pos">libera ${f.money(loanReliefs.reduce((t, r) => t + Number(r.amount), 0))}/mês</span>`} endSub="ao todo" />` : null}
+    </div></div>` : null}
     <${LessonHint} id=${view === "recorrente" ? "gastos-invisiveis" : "parcelado-sem-juros"} />
   </div>`;
 }

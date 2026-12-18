@@ -108,6 +108,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 @media (min-width: 900px) { .card { padding: var(--space-5); } }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
 .card-head h2, .card-head h3 { min-width: 0; }
+.card-head.wrap { flex-wrap: wrap; }
 .section-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0 calc(-1 * var(--space-1)); }
 .section-title h2 { font: 600 var(--text-xl)/1.1 var(--display); }
 .see-all { font-size: var(--text-sm); font-weight: 600; color: var(--text); display: inline-flex; align-items: center; gap: 2px; }
@@ -368,11 +369,14 @@ details.more[open] > summary { margin-bottom: var(--space-4); }
 .chart .a { fill: var(--chart-a); }
 .chart .b { fill: var(--chart-b); }
 .chart .line { fill: none; stroke: var(--chart-line); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line.future { stroke-dasharray: 2 7; opacity: .85; }
 .chart .area { fill: var(--chart-line); opacity: .1; }
 .chart .pt { fill: var(--bg); stroke: var(--chart-line); stroke-width: 2.5; }
 .chart .sel { fill: var(--text); opacity: .05; }
 .chart .hit { fill: transparent; cursor: pointer; }
 .legend { display: flex; gap: var(--space-4); font-size: var(--text-xs); color: var(--muted); flex-wrap: wrap; }
+.legend-line { display: inline-block; width: 18px; border-top: 2.5px solid var(--chart-line); margin-right: 6px; vertical-align: middle; }
+.legend-line.future { border-top-style: dotted; }
 .chart-tip { display: flex; gap: var(--space-4); font-size: var(--text-sm); flex-wrap: wrap; min-height: 22px; }
 .catbar { display: grid; grid-template-columns: 1fr auto; gap: 6px var(--space-3); align-items: center; padding: var(--space-2) 0; }
 .catbar .bar { grid-column: 1 / -1; height: 6px; }
@@ -405,6 +409,15 @@ table.t td { text-align: right; padding: var(--space-2); border-bottom: 1px soli
 table.t th:first-child, table.t td:first-child { text-align: left; padding-left: 0; }
 table.t tr.total td { font-weight: 600; border-bottom: 0; }
 table.t tbody tr:hover td { background: var(--card-2); }
+table.t.click tbody tr:not(.total) { cursor: pointer; }
+table.t.click tbody tr:focus-visible td { background: var(--card-2); outline: none; }
+table.t .xs { font-weight: 400; }
+
+/* consignados: simulador de quitação (escolha à esquerda, resultado à direita no computador) */
+.planner { display: grid; gap: var(--space-5); }
+@media (min-width: 760px) { .planner { grid-template-columns: minmax(220px, 300px) 1fr; align-items: start; } }
+.dim { opacity: .55; transition: opacity .2s; }
+h4 { font: 600 var(--text-sm)/1.3 var(--font); }
 
 /* ------------------------------------------------------------ mês a mês (planilha) */
 .grid-card { padding: 0; overflow: hidden; }

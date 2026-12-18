@@ -82,9 +82,13 @@ export function Bars({ rows, series, height = 180, onSelect, selected, initial }
   </div>`;
 }
 
-/** Linha (evolução do saldo). points: [{ label, value, title }] */
-export function Line({ points, height = 170 }) {
-  const [sel, setSel] = useState(points.length - 1);
+/**
+ * Linha (evolução do saldo). points: [{ label, value, title }].
+ * future: a partir desse índice a linha é tracejada (previsto); começa selecionado nele (hoje).
+ */
+export function Line({ points, height = 170, future }) {
+  const split = future !== undefined && future !== null && future < points.length - 1 ? future : null;
+  const [sel, setSel] = useState(split ?? points.length - 1);
   const [ref, W] = useWidth();
   if (!points.length) return null;
   const H = height;
@@ -95,8 +99,11 @@ export function Line({ points, height = 170 }) {
   const step = points.length > 1 ? (W - left - 12) / (points.length - 1) : 0;
   const x = (i) => left + 6 + step * i;
   const yy = (v) => y(v) + 6;
-  const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${yy(p.value).toFixed(1)}`).join(" ");
-  const area = `${d} L${x(points.length - 1)},${yy(Math.max(lo, 0))} L${x(0)},${yy(Math.max(lo, 0))} Z`;
+  const path = (from, to) => points.slice(from, to + 1).map((p, k) => `${k ? "L" : "M"}${x(from + k).toFixed(1)},${yy(p.value).toFixed(1)}`).join(" ");
+  const d = path(0, split ?? points.length - 1);
+  const ahead = split !== null ? path(split, points.length - 1) : null;
+  const end = split ?? points.length - 1;
+  const area = `${d} L${x(end)},${yy(Math.max(lo, 0))} L${x(0)},${yy(Math.max(lo, 0))} Z`;
   const p = points[sel];
   const every = Math.ceil(points.length / Math.max(4, Math.floor(W / 70)));
   return html`<div class="stack-sm" ref=${ref}>
@@ -104,7 +111,7 @@ export function Line({ points, height = 170 }) {
       ${ticks(lo, hi).map((t) => html`<line class="grid-line" x1=${left} x2=${W} y1=${yy(t)} y2=${yy(t)} />
         <text x=${left - 6} y=${yy(t) + 4} text-anchor="end">${short(t)}</text>`)}
       ${lo < 0 ? html`<line class="zero" x1=${left} x2=${W} y1=${yy(0)} y2=${yy(0)} />` : null}
-      <path class="area" d=${area} /><path class="line" d=${d} />
+      <path class="area" d=${area} /><path class="line" d=${d} />${ahead ? html`<path class="line future" d=${ahead} />` : null}
       ${points.map((pt, i) => html`<g>
         ${i % every === 0 || i === points.length - 1 ? html`<text x=${x(i)} y=${H - 4} text-anchor="middle">${pt.label}</text>` : null}
         ${i === sel ? html`<circle class="pt" cx=${x(i)} cy=${yy(pt.value)} r="4.5" />` : null}

@@ -108,7 +108,7 @@ export const LESSONS = [
       ["Como sair", "Pare de usar o cartão enquanto paga a dívida. Se conseguir trocar por um crédito com CET menor, como consignado ou empréstimo pessoal, troque, e coloque essa dívida no topo do seu plano."],
     ],
     takeaway: "O mínimo é para emergência, não para rotina. Caiu no rotativo? Troque por uma dívida mais barata e deixe o cartão de lado até quitar.",
-    action: { label: "Ver dívidas e simular a quitação", href: "#/contas/emprestimos" },
+    action: { label: "Ver dívidas e simular a quitação", href: "#/consignados" },
   },
   {
     id: "parcelado-sem-juros", topic: "dividas", minutes: 2, title: "Parcelado sem juros: o acúmulo",
@@ -131,7 +131,7 @@ export const LESSONS = [
       ["Antes de escolher", "Veja se dá para trocar dívidas caras, como rotativo e cheque especial, por uma mais barata. Renegociar também conta: bancos costumam oferecer acordos com desconto."],
     ],
     takeaway: "Mínimo em todas, extra em uma. A avalanche economiza mais; a bola de neve motiva mais.",
-    action: { label: "Simular a quitação das dívidas", href: "#/contas/emprestimos" },
+    action: { label: "Simular a quitação das dívidas", href: "#/consignados" },
   },
   {
     id: "check-in-semanal", topic: "habitos", minutes: 2, title: "O check-in de 10 minutos",

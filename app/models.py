@@ -167,6 +167,8 @@ class Loan(Base):
     creditor: Mapped[str | None] = mapped_column(String(120))
     monthly_rate: Mapped[float | None] = mapped_column(Float)  # 0.0189 = 1,89% a.m.
     informed_balance: Mapped[Decimal | None] = mapped_column(Money)  # saldo devedor informado (acordo sem prazo)
+    principal: Mapped[Decimal | None] = mapped_column(Money)  # valor que caiu na conta (para o custo efetivo)
+    contracted_on: Mapped[date | None] = mapped_column(Date)  # quando o dinheiro caiu
     notes: Mapped[str | None] = mapped_column(Text)
 
     series: Mapped[Series] = relationship(back_populates="loan")

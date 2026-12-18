@@ -1,16 +1,14 @@
-// Início: o saldo em destaque, atalhos, avisos (atrasos e orçamento a 75%), o que sobra no mês, metas, próximo passo,
-// o mês contra os anteriores, contas e cartões e o que vence.
+// Início: o que pede atenção agora — o saldo em destaque, atalhos, avisos (atrasos e orçamento a 75%), o que sobra no mês,
+// metas, próximo passo, contas, cartões e consignados e o que vence. A análise do mês fica em Relatórios.
 import { html, useState } from "../vendor/preact-htm.js";
 import * as f from "../lib/format.js";
 import { api } from "../lib/api.js";
 import { changed, useData, useStore, withPerson } from "../lib/store.js";
-import { Bars } from "../ui/charts.js";
-import { BudgetAlert, Delta, Empty, ErrorBox, Icon, Item, KIND_ICON, Loading, Money, Progress, Ring } from "../ui/components.js";
+import { BudgetAlert, Empty, ErrorBox, Icon, Item, KIND_ICON, Loading, Money, Progress, Ring } from "../ui/components.js";
 import { TxRow } from "../ui/txlist.js";
 import { openAccountForm } from "./accounts.js";
 import { openEntry } from "./entry.js";
 import { openAssistant } from "./assistant.js";
-import { InsightCard } from "./insights.js";
 import { openGoalForm } from "./planning.js";
 
 /** Primeiros passos: o que falta para o app trabalhar por você. Some quando tudo está feito (ou ao ocultar). */
@@ -35,17 +33,12 @@ function FirstSteps({ profile }) {
   </div>`;
 }
 
-/** Os dois insights mais fortes do mês, em frases simples (o resto fica em Relatórios > Visão geral). */
-function HomeInsights({ person }) {
-  const { data } = useData(withPerson("/api/reports/insights?period=mes", person));
-  const list = (data?.insights || []).filter((i) => i.kind !== "vazio" && i.kind !== "maior_gasto").slice(0, 2);
+/** Atalho para o assistente (quando a IA está ligada). */
+function AskRow() {
   const { status } = useStore();
-  if (!list.length) return null;
-  return html`<div class="card">
-    <div class="card-head"><h3>Insights do mês</h3><a class="see-all" href="#/relatorios">Ver todos<${Icon} name="right" /></a></div>
-    <div class="insights">${list.map((i) => html`<${InsightCard} key=${i.kind} i=${i} data=${data} compact=${true} />`)}</div>
-    ${status?.ai ? html`<button class="ask-row" onClick=${() => openAssistant()}><${Icon} name="chat" /><span class="grow">Tem uma dúvida sobre o seu dinheiro? Pergunte ao assistente</span><${Icon} name="right" /></button>` : null}
-  </div>`;
+  if (!status?.ai) return null;
+  return html`<button class="ask-row" style="margin-top:0" onClick=${() => openAssistant()}><${Icon} name="chat" />
+    <span class="grow">Tem uma dúvida sobre o seu dinheiro? Pergunte ao assistente</span><${Icon} name="right" /></button>`;
 }
 
 const HIDE_KEY = "financi-ocultar-valores";
@@ -61,8 +54,6 @@ export function Home() {
   if (!d) return html`<${Loading} />`;
   if (!accounts.length) return html`<${Welcome} />`;
 
-  const m = d.mes;
-  const c = d.comparacao;
   const overdueInvoices = (d.faturas_proximas || []).filter((i) => i.status === "vencida");
   const activeGoals = (goals || []).filter((g) => g.active);
   return html`<div class="stack home">
@@ -80,7 +71,7 @@ export function Home() {
     </div>
     <${FirstSteps} profile=${profile} />
     <${Notices} d=${d} overdueInvoices=${overdueInvoices} />
-    <${HomeInsights} person=${person} />
+    <${AskRow} />
 
     <div class="grid cols-2">
       <${BudgetCard} b=${d.orcamento} today=${d.today} />
@@ -107,30 +98,6 @@ export function Home() {
 
     <div class="grid cols-2">
       <div class="card">
-        <div class="card-head"><h3>${cap(f.monthLabel(d.month))}</h3><a class="see-all" href="#/relatorios">Relatórios<${Icon} name="right" /></a></div>
-        <div class="stats">
-          <div class="stat"><div class="label">Receitas</div><div class="value money">${f.money(m.receitas)}</div><${Delta} now=${m.receitas} before=${c.anterior.receitas} /></div>
-          <div class="stat"><div class="label">Despesas</div><div class="value money">${f.money(m.despesas)}</div><${Delta} now=${m.despesas} before=${c.anterior.despesas} inverse /></div>
-          <div class="stat"><div class="label">Resultado</div><div class=${`value money ${m.resultado < 0 ? "neg" : ""}`}>${f.money(m.resultado)}</div>
-            <span class="small muted">antes ${f.money(c.anterior.resultado)}</span></div>
-        </div>
-        <div style="margin-top:12px"><${Bars} series=${[{ name: "Receitas", cls: "a" }, { name: "Despesas", cls: "b" }]} height=${160}
-          rows=${fromFirst(d.historico).map((h) => ({ label: f.monthAbbr(h.month), title: f.monthLabel(h.month), values: [h.receitas, h.despesas],
-            extra: html`<span>Resultado: <b class=${`money ${h.resultado < 0 ? "neg" : "pos"}`}>${f.money(h.resultado)}</b></span>` }))} /></div>
-        <${Pace} c=${c} m=${m} />
-      </div>
-      <div class="card">
-        <div class="card-head"><div><h3>Para onde foi</h3><span class="xs muted">variação até hoje contra o mesmo ponto do mês passado</span></div>
-          <a class="see-all" href="#/relatorios?view=categorias">Categorias<${Icon} name="right" /></a></div>
-        ${d.categorias.length ? d.categorias.map((r) => html`<div class="catbar">
-            <span class="ellipsis">${r.name}</span><span class="row nowrap"><${Delta} now=${r.to_date} before=${r.previous} inverse /><b class="money">${f.money(r.total)}</b></span>
-            <${Progress} value=${r.total} max=${d.categorias[0].total} tone="goal" /></div>`)
-          : html`<${Empty} icon="chart">Sem despesas neste mês.<//>`}
-      </div>
-    </div>
-
-    <div class="grid cols-2">
-      <div class="card">
         <div class="card-head"><h3>Contas e cartões</h3><a class="see-all" href="#/contas">Ver todas<${Icon} name="right" /></a></div>
         <div class="list">
           ${d.contas.map((a) => html`<${Item} key=${a.id} href=${`#/contas/conta/${a.id}`} icon=${KIND_ICON[a.kind]} title=${a.name}
@@ -138,6 +105,9 @@ export function Home() {
           ${(d.cartoes || []).map((cc) => html`<${Item} key=${cc.account_id} href=${`#/contas/cartoes/${cc.account_id}`} icon="card" title=${cc.name}
             desc=${cc.current ? `Fatura ${f.monthShort(cc.current.month)} · fecha ${f.dm(cc.current.closing_date)}` : "Cartão"}
             end=${html`<${Money} value=${cc.current?.total ?? 0} />`} endSub=${cc.limit ? `disponível ${f.money(cc.limit_available)}` : null} />`)}
+          ${d.consignados ? html`<${Item} href="#/consignados" icon="loan" title="Consignados"
+            desc=${`${f.plural(d.consignados.count, "contrato", "contratos")} · ${f.money(d.consignados.monthly)}/mês`}
+            end=${html`<${Money} value=${d.consignados.balance} />`} endSub="para quitar hoje" />` : null}
         </div>
       </div>
       <div class="card">
@@ -240,16 +210,6 @@ function BudgetCard({ b, today }) {
     </div></div>`;
 }
 
-function Pace({ c, m }) {
-  const pace = c.gasto_mesmo_periodo_anterior ? c.gasto_ate_hoje - c.gasto_mesmo_periodo_anterior : null;
-  return html`<div class="stack-sm small muted" style="margin-top:12px">
-    ${pace !== null ? html`<span>Gasto até hoje: <b class="money">${f.money(c.gasto_ate_hoje)}</b>,${" "}
-      <span class=${pace > 0 ? "warn" : "pos"}>${f.money(Math.abs(pace))} ${pace > 0 ? "a mais" : "a menos"}</span> que no mesmo período do mês passado.</span>` : null}
-    <span>Média de despesas dos últimos 3 meses: <b class="money">${f.money(c.media_3m.despesas)}</b>.</span>
-    ${m.despesas > m.despesas_pagas ? html`<span>Já pago: <b class="money">${f.money(m.despesas_pagas)}</b> de ${f.money(m.despesas)} em despesas.</span>` : null}
-  </div>`;
-}
-
 function Welcome() {
   return html`<div class="stack" style="max-width:640px">
     <div class="card lime stack-sm"><span class="overline">Primeiros passos</span><h2>Bem-vindo ao Financi</h2>
@@ -260,12 +220,4 @@ function Welcome() {
       <${Item} icon="upload" title="Importar extrato ou fatura (OFX ou CSV)" desc="Do banco ou do cartão: os lançamentos vêm categorizados" href="#/ajustes/importar" />
       <${Item} icon="plus" title="Lançar uma despesa ou receita" onClick=${() => openEntry()} />
     </div></div></div>`;
-}
-
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** Os meses a partir do primeiro com movimento (antes disso o gráfico só teria barras vazias). */
-function fromFirst(rows) {
-  const i = rows.findIndex((h) => Number(h.receitas) || Number(h.despesas));
-  return i > 0 ? rows.slice(i) : rows;
 }

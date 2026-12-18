@@ -615,7 +615,51 @@ def test_le_uma_licao(page):
     expect(page.locator(".lesson-row.read")).to_have_count(1)
 
 
-ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "contas/cartoes", "contas/emprestimos",
+def brl(v):
+    return "R$ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def test_consignado_taxa_pelo_valor_recebido_e_quitacao_numa_data(page):
+    page.locator(".sidebar").get_by_role("link", name="Consignados").click()
+    expect(page.get_by_text("Nenhum consignado cadastrado")).to_be_visible()
+    page.get_by_role("button", name="Novo consignado").click()
+    s = sheet(page)
+    field(s, "Nome").fill("Consignado banco")
+    field(s, "Parcela").fill("500,00")
+    field(s, "Valor recebido").fill("5.000,00")  # sem a taxa: o app calcula o custo efetivo
+    field(s, "Recebido em").fill("2026-11-05")
+    field(s, "Vencimento da 1ª parcela").fill("2026-12-05")
+    field(s, "Total de parcelas").fill("12")
+    field(s, "Parcelas saem da conta").select_option(label="Banco")
+    s.get_by_role("button", name="Salvar").click()
+    done(page, "Contrato cadastrado")
+    first = api(page, "/api/loans")["loans"][0]
+    assert first["rate_source"] == "valor recebido" and 2.8 < first["rate"] < 3.0 and first["remaining"] == 12
+    expect(page.locator("table.t.click")).to_contain_text("pelo valor recebido")
+
+    r = page.request.post("/api/loans", data={"name": "Consignado 2", "loan_kind": "consignado", "installment": 300, "monthly_rate": 2,
+                                              "first_due": "2026-12-10", "total": 6, "account_id": accounts(page)["Banco"]["id"]})
+    assert r.ok, r.text()
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    planner = page.locator(".card", has=page.get_by_role("heading", name="Simular quitação"))
+    planner.locator("input[type=date]").fill("2027-02-01")
+    planner.locator("label.check", has_text="Consignado 2").locator("input").uncheck()
+    sim = api(page, f"/api/loans/simulate?on=2027-02-01&ids={first['id']}")
+    assert sim["relief"] == 500 and sim["loans"][0]["before"] == 2  # dez e jan ainda saem; a partir de fev, alivia
+    expect(planner).to_contain_text(brl(sim["value"]))
+    expect(planner).to_contain_text("+R$ 500,00/mês a partir de fev/27")
+    planner.get_by_role("button", name="Registrar quitação").click()
+    sheet(page).get_by_role("button", name="Registrar", exact=True).click()
+    done(page, "Quitação registrada")
+    loans = {x["name"]: x for x in api(page, "/api/loans")["loans"]}
+    assert loans["Consignado banco"]["payoff"]["date"] == "2027-02-01" and loans["Consignado banco"]["remaining"] == 2
+    assert loans["Consignado 2"]["payoff"] is None
+    go(page, "inicio")
+    expect(page.locator(".item", has_text="Consignados")).to_contain_text("2 contratos")
+
+
+ROUTES = ["inicio", "lancamentos", "lancamentos?status=atrasado", "contas", "contas/cartoes", "contas/emprestimos", "consignados",
           "planejamento", "planejamento/orcamento", "planejamento/compromissos", "planejamento/metas", "relatorios",
           "relatorios?view=categorias", "relatorios?view=saldo", "relatorios?view=projecao",
           "relatorios?view=geral&per=semana", "relatorios?view=geral&per=ano", "aprender", "aprender/reserva-de-emergencia",

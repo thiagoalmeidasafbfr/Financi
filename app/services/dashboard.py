@@ -1,4 +1,5 @@
-"""Início: a foto do mês em uma chamada (saldo, disponível, previsto, mês atual × anteriores, próximos vencimentos)."""
+"""Início: a foto do mês em uma chamada (saldo, disponível, previsto, mês atual × anteriores, próximos vencimentos,
+consignados)."""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..core import dates
 from ..core.money import ZERO, D
 from ..models import Transaction
-from . import budgets, cards, ledger, reports, scope
+from . import budgets, cards, ledger, loans, reports, scope
 
 UPCOMING_DAYS = 10
 
@@ -92,4 +93,5 @@ def dashboard(db: Session, person, today: date) -> dict:
         "atrasados": overdue, "revisar": review,
         "orcamento": budget,
         "alertas_orcamento": budgets.alerts(db, m0, person, today),
+        "consignados": loans.summary(db, person, today),
     }

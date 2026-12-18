@@ -1,4 +1,4 @@
-// Relatórios: visão geral com insights, receitas × despesas (mensal ou anual), por categoria, evolução do saldo e projeção. Exporta CSV.
+// Relatórios: visão geral com insights, receitas × despesas (mensal ou anual), por categoria e o saldo (realizado e previsto). Exporta CSV.
 import { html, useState } from "../vendor/preact-htm.js";
 import { qs } from "../lib/api.js";
 import * as f from "../lib/format.js";
@@ -8,10 +8,10 @@ import { Bars, Donut, Line, MiniBars } from "../ui/charts.js";
 import { Delta, Empty, ErrorBox, Icon, Loading, MonthNav, Progress, Seg } from "../ui/components.js";
 import { Overview } from "./insights.js";
 
-const VIEWS = [["geral", "Visão geral"], ["resumo", "Resumo"], ["categorias", "Categorias"], ["saldo", "Saldo"], ["projecao", "Projeção"]];
+const VIEWS = [["geral", "Visão geral"], ["resumo", "Resumo"], ["categorias", "Categorias"], ["saldo", "Saldo"]];
 
 export function Reports({ route }) {
-  const view = route.query.view || "geral";
+  const view = route.query.view === "projecao" ? "saldo" : route.query.view || "geral"; // a Projeção virou parte do Saldo
   const set = (patch) => go("/relatorios", { ...route.query, ...patch }, { replace: true });
   return html`<div class="stack">
     <${Seg} value=${view} options=${VIEWS} onChange=${(v) => go("/relatorios", { view: v }, { replace: true })} />
@@ -19,7 +19,6 @@ export function Reports({ route }) {
     ${view === "resumo" ? html`<${Summary} q=${route.query} set=${set} />` : null}
     ${view === "categorias" ? html`<${Categories} q=${route.query} set=${set} />` : null}
     ${view === "saldo" ? html`<${Balance} q=${route.query} set=${set} />` : null}
-    ${view === "projecao" ? html`<${Projection} q=${route.query} set=${set} />` : null}
   </div>`;
 }
 
@@ -124,37 +123,44 @@ function Categories({ q, set }) {
   </div>`;
 }
 
+/** Saldo: o que já aconteceu (linha cheia) e o previsto daqui para a frente (tracejada), com a tabela do previsto. */
 function Balance({ q, set }) {
   const { person } = useStore();
-  const months = Number(q.meses || 12);
-  const { data, error } = useData(withPerson(`/api/reports/balance${qs({ months })}`, person));
+  const months = [6, 12, 24].includes(Number(q.meses)) ? Number(q.meses) : 6;
+  const { data: past, error: e1 } = useData(withPerson(`/api/reports/balance${qs({ months })}`, person));
+  const { data, error: e2 } = useData(withPerson(`/api/reports/projection${qs({ months })}`, person));
+  const error = e1 || e2;
+  if (error && !(past && data)) return html`<${ErrorBox} error=${error} />`;
+  const ready = past && data;
+  const before = ready ? past.slice(0, -1) : []; // o último é o mês atual (saldo de hoje)
+  const points = ready ? [
+    ...before.map((p) => ({ label: f.monthAbbr(p.month), title: `Fim de ${f.monthLabel(p.month)}`, value: Number(p.balance) })),
+    { label: "hoje", title: "Hoje", value: Number(data.saldo_atual) },
+    ...data.months.map((p) => ({ label: f.monthAbbr(p.month), title: `Fim de ${f.monthLabel(p.month)} (previsto)`, value: Number(p.fim) })),
+  ] : [];
+  const low = ready ? data.months.reduce((a, r) => (Number(r.fim) < Number(a.fim) ? r : a), data.months[0]) : null;
+  const last = ready ? data.months[data.months.length - 1] : null;
   return html`<div class="stack">
-    <div class="toolbar"><${Seg} value=${String(months)} onChange=${(m) => set({ meses: m })} options=${[["6", "6 meses"], ["12", "12 meses"], ["24", "24 meses"], ["36", "36 meses"]]} /></div>
-    ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`<div class="card">
-      <div class="card-head"><h3>Saldo em contas no fim de cada mês</h3></div>
-      <${Line} points=${data.map((p) => ({ label: f.monthAbbr(p.month), title: f.monthLabel(p.month), value: Number(p.balance) }))} />
-      <p class="xs muted" style="margin-top:8px">Contas correntes, poupança e dinheiro, só com o que já foi pago ou recebido. O mês atual mostra o saldo de hoje.</p>
-    </div>`}
-  </div>`;
-}
-
-function Projection({ q, set }) {
-  const { person } = useStore();
-  const months = Number(q.meses || 6);
-  const { data, error } = useData(withPerson(`/api/reports/projection${qs({ months })}`, person));
-  return html`<div class="stack">
-    <div class="toolbar"><${Seg} value=${String(months)} onChange=${(m) => set({ meses: m })} options=${[["3", "3 meses"], ["6", "6 meses"], ["12", "12 meses"], ["24", "24 meses"]]} /></div>
-    ${error && !data ? html`<${ErrorBox} error=${error} />` : !data ? html`<${Loading} />` : html`<div class="card">
-        <div class="card-head"><h3>Saldo previsto no fim de cada mês</h3></div>
-        <${Line} points=${data.months.map((p) => ({ label: f.monthAbbr(p.month), title: f.monthLabel(p.month), value: Number(p.fim) }))} />
+    <div class="toolbar"><${Seg} value=${String(months)} onChange=${(m) => set({ meses: m, view: "saldo" })}
+      options=${[["6", "6 meses"], ["12", "12 meses"], ["24", "24 meses"]]} /><span class="small muted">para trás e para a frente</span></div>
+    ${!ready ? html`<${Loading} />` : html`<div class="card">
+        <div class="card-head"><h3>Saldo em contas no fim de cada mês</h3>
+          <span class="legend"><span><i class="legend-line"></i>realizado</span><span><i class="legend-line future"></i>previsto</span></span></div>
+        <dl class="kv" style="margin-bottom:12px">
+          <dt>Hoje</dt><dd class="money">${f.money(data.saldo_atual)}</dd>
+          ${low ? html`<dt>Menor saldo previsto</dt><dd class=${`money ${low.fim < 0 ? "neg" : ""}`}>${f.money(low.fim)} <span class="muted">em ${f.monthShort(low.month)}</span></dd>` : null}
+          ${last ? html`<dt>Fim de ${f.monthLabel(last.month)}</dt><dd class=${`money ${last.fim < 0 ? "neg" : ""}`}>${f.money(last.fim)}</dd>` : null}
+        </dl>
+        <${Line} points=${points} future=${before.length} key=${months} />
       </div>
-      <div class="card"><div class="table-wrap"><table class="t">
+      <div class="card"><div class="card-head"><h3>Previsto mês a mês</h3></div><div class="table-wrap"><table class="t">
         <thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Faturas</th>${data.com_orcamento ? html`<th>Orçamento</th>` : null}<th>Saldo no fim</th></tr></thead>
         <tbody><tr><td class="muted">Hoje</td><td></td><td></td><td></td>${data.com_orcamento ? html`<td></td>` : null}<td>${f.money(data.saldo_atual)}</td></tr>
           ${data.months.map((r) => html`<tr><td>${f.monthShort(r.month)}</td><td class="pos">${f.money(r.entradas)}</td><td>${f.money(r.saidas)}</td>
           <td>${f.money(r.faturas)}</td>${data.com_orcamento ? html`<td>${f.money(r.orcamento)}</td>` : null}<td class=${r.fim < 0 ? "neg" : ""}><b>${f.money(r.fim)}</b></td></tr>`)}</tbody>
       </table></div>
-      <p class="xs muted" style="margin-top:8px">Parte do saldo de hoje e soma o que está lançado como pendente (recorrências, parcelas, empréstimos), as faturas pelo vencimento
-        ${data.com_orcamento ? " e o que ainda falta gastar do orçamento de cada categoria" : ""}. Atrasados entram no mês atual.</p></div>`}
+      <p class="xs muted" style="margin-top:8px">Realizado: contas correntes, poupança e dinheiro, só com o que já foi pago ou recebido. Previsto: parte do saldo de hoje e soma
+        o que está lançado como pendente (recorrências, parcelas, consignados), as faturas pelo vencimento${data.com_orcamento ? " e o que ainda falta gastar do orçamento de cada categoria" : ""}.
+        Atrasados entram no mês atual.</p></div>`}
   </div>`;
 }

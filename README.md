@@ -1,24 +1,24 @@
 # Financi
 
-Finanças pessoais da família: contas, carteira, cartões, empréstimos, lançamentos, orçamento, metas e relatórios.
+Finanças pessoais da família: contas, carteira, cartões, consignados e empréstimos, lançamentos, orçamento, metas e
+relatórios.
 Um só livro-caixa por trás de tudo: cada movimento é um lançamento (pago ou pendente), então os números do
 Início, de Lançamentos, das Contas e dos Relatórios sempre batem.
 
 ## O que tem
 
-A navegação tem 6 áreas e um botão **+** (no celular, a barra flutuante de baixo com o **+** no meio, e Contas e
-Aprender pelos atalhos do Início; no computador, a barra lateral). Toda lista abre o que mostra. No topo, o **sino**
+A navegação tem 7 áreas e um botão **+** (no celular, a barra flutuante de baixo com o **+** no meio, e Contas,
+Consignados e Aprender pelos atalhos do Início; no computador, a barra lateral). Toda lista abre o que mostra. No topo, o **sino**
 junta os avisos.
 
 - **Início**: "Olá" com o seu nome; o cartão do saldo em contas (com o olho para esconder os valores), o disponível
-  no mês e o que entrou e saiu; atalhos (lançar, orçamento, meta, aprender); os **insights do mês** em frases
-  simples; avisos de atrasados, faturas vencidas, importados para revisar e
-  **categorias que passaram de 75% do limite** (com Dispensar); o **próximo passo** tirado dos dados (acertar um
-  atraso, pagar o que vence, definir orçamento, guardar para uma meta); orçamento restante e quanto dá por dia;
-  previsto no fim do mês; metas com o anel de progresso; o mês contra o anterior, o ritmo de gasto e a média de
-  3 meses; gráfico dos últimos meses; para onde foi o dinheiro (até hoje contra o mesmo ponto do mês passado);
-  contas e cartões; próximos vencimentos. **Primeiros passos** (conta, primeiro lançamento, orçamento, meta) até
-  tudo estar feito ou você ocultar.
+  no mês e o que entrou e saiu; atalhos (lançar, orçamento, meta, aprender); avisos de atrasados, faturas vencidas,
+  importados para revisar e **categorias que passaram de 75% do limite** (com Dispensar); o **próximo passo** tirado
+  dos dados (acertar um atraso, pagar o que vence, definir orçamento, guardar para uma meta); o atalho do assistente;
+  orçamento restante e quanto dá por dia; previsto no fim do mês; metas com o anel de progresso; contas, cartões e
+  consignados; próximos vencimentos. **Primeiros passos** (conta, primeiro lançamento, orçamento, meta) até tudo
+  estar feito ou você ocultar. O Início fica com o que pede atenção agora; a análise do mês (o que mudou, para onde
+  foi, receitas × despesas) fica em Relatórios, sem repetir.
 - **Lançamentos**: receitas, despesas e transferências do mês (ou de um período), com busca e filtros por tipo,
   situação (pago, pendente, atrasado), conta, categoria e período; totais; pagar em um toque (com Desfazer);
   excluir pela lixeira da linha (no computador) ou **Selecionar** vários e excluir ou categorizar de uma vez; fila
@@ -37,8 +37,17 @@ junta os avisos.
     uma, extrato por mês e transferências. Conta com histórico pode ser arquivada (some das listas, o histórico fica).
   - *Cartões*: limite total, usado e disponível; dia de fechamento e de vencimento; a fatura de cada mês (aberta,
     fechada, vencida ou paga) com as compras e parcelas; pagar a fatura (total ou parcial, já pago ou agendado).
-  - *Empréstimos*: empréstimo, consignado, financiamento, cheque especial e acordo; parcelas pagas e restantes,
-    saldo devedor (valor para quitar hoje), simular e registrar a quitação, ordem sugerida para quitar.
+- **Consignados** (também vale para empréstimo, financiamento, cheque especial e acordo): quanto custa quitar tudo
+  hoje, parcelas por mês e quanto isso pesa nas entradas, juros que ainda faltam e quando o último termina. A
+  **tabela dos contratos** mostra taxa ao mês e ao ano, parcela, pagas e quantas faltam, quando termina, o valor para
+  quitar hoje e os juros a vencer. Sem a taxa do contrato, o **valor recebido** (o que caiu na conta) dá o custo
+  efetivo, com IOF e tarifas. **Simular quitação**: escolha a data e os contratos e veja o desembolso, quanto deixa de
+  pagar, a economia de juros, o **alívio no caixa** (+R$/mês a partir de quando), em quantos meses o desembolso volta
+  em parcelas que não saem, o que ainda sai até a data e o **saldo previsto mês a mês com e sem a quitação** (com
+  aviso se o saldo ficar negativo); depois, registrar a quitação de todos de uma vez. **Quando o caixa alivia
+  sozinho**: as parcelas de cada um dos próximos 24 meses e quando cada contrato termina. **Qual quitar primeiro**:
+  maior juro (economiza mais), mais alívio por real usado (sobra mais no caixa) ou menor saldo. Tocar num contrato
+  abre o detalhe (custo total, juros, valor recebido) com a simulação dele.
 - **Planejamento**
   - *Mês a mês*: o planejamento como planilha, de 6 ou 12 meses. Uma linha por recorrência, parcela, empréstimo e
     conta agendada, e os gastos do dia a dia por categoria; entradas, saídas (com o orçamento ainda livre), resultado
@@ -58,7 +67,8 @@ junta os avisos.
     quanto dá por dia; aviso nas categorias a partir de 75% (coral só quando estourou); gasto × limite com a marca
     do ritmo do mês, subcategorias, sugestão pela média dos últimos 3 meses.
   - *Recorrentes e parcelas*: quanto da renda de cada um dos próximos 12 meses já está comprometido; recorrências,
-    parcelamentos e encerrados (editar, encerrar, excluir); quando cada compromisso termina e quanto libera por mês.
+    parcelamentos e encerrados (editar, encerrar, excluir); quando cada compromisso termina e quanto libera por mês
+    (os consignados num atalho para a tela deles).
   - *Metas*: valor e prazo com **Seu plano**: opções de quanto guardar por mês (6, 12 ou 24 meses, e no seu ritmo,
     pela média do que sobrou nos últimos 3 meses), meta / já guardado / falta / meses, e o aviso quando o plano pede
     mais do que costuma sobrar. Anel de progresso, aportes e retiradas à mão ou acompanhando o saldo de uma conta,
@@ -68,13 +78,14 @@ junta os avisos.
 - **Relatórios**: a **Visão geral** da semana, do mês ou do ano: *O que mudou* em frases simples (o que subiu e de
   onde veio, o que caiu, quanto sobrou, fim de semana, contas fixas, maior gasto), sempre comparando o período em
   andamento **até hoje** com o anterior **até o mesmo ponto**; receitas, despesas, taxa de poupança e média por dia;
-  rosca das categorias, gasto por dia, contas fixas e maiores gastos. Depois, receitas e despesas em blocos com a
-  tendência, receitas × despesas mensal (12 meses ou por ano) e anual; por categoria com a rosca de participação
-  (mês, ano ou datas, com comparação ao período anterior e subcategorias); evolução do saldo (6 a 36 meses);
-  projeção dos próximos meses.
+  rosca das categorias, maiores gastos e gasto por dia. No **Resumo**, receitas e despesas em blocos com a
+  tendência e receitas × despesas mensal (12 meses ou por ano) e anual; em **Categorias**, a rosca de participação
+  (mês, ano ou datas, com comparação ao período anterior e subcategorias); no **Saldo**, uma linha só com o saldo
+  realizado (cheia) e o previsto (tracejada), 6, 12 ou 24 meses para trás e para a frente, o menor saldo previsto e
+  a tabela do previsto mês a mês.
 - **Aprender**: 13 lições curtas e originais (orçamento, guardar, cartão e dívidas, hábitos), com o que levar e uma
   ação no próprio app; o progresso fica no aparelho. As telas de Orçamento, Compromissos, Metas, Cartões,
-  Empréstimos e os insights mostram a lição certa na hora ("Por que isso importa").
+  Consignados e os insights mostram a lição certa na hora ("Por que isso importa").
 - **Assistente** (com a IA ligada): pergunte "para onde foi meu dinheiro?", "quanto consigo guardar?", "qual dívida
   pagar primeiro?". Responde só com os seus dados (contas, mês até hoje, orçamento, metas, dívidas, pendentes e
   lançamentos dos últimos 90 dias, com o filtro de pessoa), sem inventar números; a conversa fica no aparelho.
@@ -157,7 +168,9 @@ As respostas do assistente são educativas, não aconselhamento financeiro regul
 | Parcelamento | total ÷ n, com os centavos de diferença na última parcela (100 em 3× = 33,33 + 33,33 + 33,34) |
 | Recorrência sem fim | os próximos 12 meses ficam lançados como pendentes; o app estende sozinho |
 | Saldo devedor do empréstimo | valor presente das parcelas restantes à taxa do contrato: parcela ÷ (1 + taxa)^(dias/30) |
-| Projeção | parte do saldo de hoje e soma, mês a mês, o que está pendente (recorrências, parcelas, empréstimos), as faturas pelo vencimento e o restante do orçamento; atrasados entram no mês atual |
+| Custo efetivo (sem a taxa) | a taxa ao mês que iguala o valor recebido, na data em que caiu, às parcelas nas datas delas; ao ano = (1 + taxa)^12 − 1 |
+| Quitar numa data | valor presente, na data, das parcelas daquela data em diante (e das atrasadas); as que vencem antes saem normalmente. Alívio = a parcela que deixa de sair; o saldo previsto com a quitação tira o desembolso no mês dela e devolve as parcelas cobertas |
+| Saldo previsto | parte do saldo de hoje e soma, mês a mês, o que está pendente (recorrências, parcelas, empréstimos), as faturas pelo vencimento e o restante do orçamento; atrasados entram no mês atual |
 
 Dinheiro é `Decimal` (exato) do banco à API; "hoje" é sempre no fuso de São Paulo.
 
@@ -284,7 +297,7 @@ app/
   api/               rotas finas: validam a entrada (schemas.py) e chamam os serviços
   integrations/      leitura de OFX e de CSV, normalização de texto e IA (Claude)
   migrations/        Alembic: 0001 (banco da versão anterior), 0002 (livro-caixa único + conversão dos dados) e
-                     0003 (grupos do Mês a mês)
+                     0003 (grupos do Mês a mês), 0004 (valor recebido e data do crédito nos consignados)
   index.html, sw.js  a página e o service worker
 public/static/
   app.js             casca: navegação, barra lateral / barra flutuante com o + no meio
@@ -292,7 +305,7 @@ public/static/
                      faladas (spoken.js)
   ui/                componentes (anel, medidor, avisos), gráficos em SVG (barras, linha, rosca), lista de lançamentos,
                      sino, voz (voice.js) e dica de lição
-  pages/             Início, Lançamentos, formulário do +, Contas, Cartões, Empréstimos, Planejamento (e a tela da
+  pages/             Início, Lançamentos, formulário do +, Contas, Cartões, Consignados (loans.js), Planejamento (e a tela da
                      meta), Mês a mês (monthgrid.js e os grupos em gridgroups.js), Relatórios e Visão geral (insights.js), Aprender, assistente,
                      Ajustes, entrada
   fonts/             Khand e Hind (woff2, licença SIL OFL), servidas pelo próprio app
